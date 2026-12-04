@@ -40,6 +40,7 @@ using IRoslynSymbol = Microsoft.CodeAnalysis.ISymbol;
 using ISymbol = MonoDevelop.MSBuild.Language.ISymbol;
 using ReservedPropertyNames = Microsoft.Build.Internal.ReservedPropertyNames;
 using MonoDevelop.MSBuild.Analysis;
+using MonoDevelop.MSBuild.Workspace;
 
 namespace MonoDevelop.MSBuild.Editor
 {
@@ -61,6 +62,9 @@ namespace MonoDevelop.MSBuild.Editor
 
 		public IMSBuildEditorHost Host { get; }
 		public MSBuildNavigationService NavigationService { get; }
+
+		[Import (AllowDefault = true)]
+		public IMSBuildEvaluatedPropertyProvider EvaluatedPropertyProvider { get; set; }
 
 		public async Task<object> GetInfoTooltipElement (ITextBuffer buffer, MSBuildRootDocument doc, ISymbol info, MSBuildResolveResult rr, bool includeDeprecationMessage, CancellationToken token)
 		{
@@ -112,6 +116,10 @@ namespace MonoDevelop.MSBuild.Editor
 				);
 			}
 
+			if (info is PropertyInfo && await GetEvaluatedValueElement (info.Name, doc, logger, token) is ClassifiedTextElement evaluatedValue) {
+				elements.Add (evaluatedValue);
+			}
+
 			var seenIn = GetSeenInElement (buffer, rr, info, doc);
 			if (seenIn != null) {
 				elements.Add (seenIn);
@@ -129,6 +137,42 @@ namespace MonoDevelop.MSBuild.Editor
 				? elements[0]
 				: new ContainerElement (ContainerElementStyle.Stacked | ContainerElementStyle.VerticalPadding, elements);
 		}
+
+		async Task<ClassifiedTextElement> GetEvaluatedValueElement (string propertyName, MSBuildRootDocument doc, ILogger logger, CancellationToken token)
+		{
+			if (EvaluatedPropertyProvider is null || doc.Filename is null || !doc.FileKind.IsProject ()) {
+				return null;
+			}
+
+			MSBuildEvaluatedProperty property;
+			try {
+				property = await EvaluatedPropertyProvider.GetEvaluatedProperty (doc.Filename, propertyName, token);
+			} catch (Exception ex) when (!(ex is OperationCanceledException && token.IsCancellationRequested)) {
+				LogErrorGettingEvaluatedProperty (logger, ex);
+				return null;
+			}
+
+			if (property is null) {
+				return null;
+			}
+
+			const int maxLength = 1000;
+			string value = property.Value.Trim ();
+			if (value.Length > maxLength) {
+				value = value.Substring (0, maxLength) + "...";
+			}
+
+			string label = property.TargetFramework is null ? "Value: " : $"Value ({property.TargetFramework}): ";
+			return new ClassifiedTextElement (
+				new ClassifiedTextRun (PredefinedClassificationTypeNames.NaturalLanguage, label),
+				value.Length == 0
+					? new ClassifiedTextRun (PredefinedClassificationTypeNames.NaturalLanguage, "(empty)", ClassifiedTextRunStyle.Italic)
+					: new ClassifiedTextRun (PredefinedClassificationTypeNames.String, value)
+			);
+		}
+
+		[LoggerMessage (EventId = 100, Level = LogLevel.Warning, Message = "Error getting the evaluated value of a property")]
+		static partial void LogErrorGettingEvaluatedProperty (ILogger logger, Exception ex);
 
 		ContainerElement GetDeprecationElement (ISymbol info)
 		{
@@ -276,7 +320,7 @@ namespace MonoDevelop.MSBuild.Editor
 			int i = 0;
 			foreach (var location in navs) {
 				elements.Add (new ClassifiedTextElement (new ClassifiedTextRun (PredefinedClassificationTypeNames.Literal, location.Path, () => OpenFile (location.Path))));
-				if (i == 5) {
+				if (++i == 5 && navs.Count > 5) {
 					elements.Add (new ClassifiedTextElement (new ClassifiedTextRun (PredefinedClassificationTypeNames.Other, "[more in Go to Definition]")));
 					break;
 				}

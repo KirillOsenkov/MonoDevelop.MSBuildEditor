@@ -155,7 +155,7 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 			{
 				hasError = false;
 				if (splitList != null) {
-					FlushNodesToSplitList (offset, default, out hasError);
+					FlushNodesToSplitList (offset, listSeparator, out hasError);
 				}
 				if (splitList != null) {
 					return new ListExpression (baseOffset + startOffset, endOffset - startOffset + 1, listSeparator, splitList.ToArray ());
@@ -936,6 +936,65 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 		{
 			int start = offset;
 
+			var arg = ParseSimpleFunctionArgument (wasFirst, buffer, ref offset, endOffset, baseOffset, out hasError);
+
+			int next = offset;
+			ConsumeSpace (buffer, ref next, endOffset);
+			if (next > endOffset || (!hasError && buffer[next] is ',' or ')' or ']')) {
+				return arg;
+			}
+
+			// MSBuild does not require quotes around arguments that are more than a single value, e.g. $(MSBuildThisFileDirectory)..
+			if (TryFindUnquotedArgumentEnd (buffer, start, endOffset, out int argumentEnd)) {
+				var unquoted = Parse (buffer, start, argumentEnd, ExpressionOptions.ItemsAndMetadata, baseOffset, out bool unquotedHasError);
+				if (!unquotedHasError) {
+					offset = argumentEnd + 1;
+					hasError = false;
+					return unquoted;
+				}
+			}
+
+			return arg;
+		}
+
+		// finds the last character before the comma or closing bracket that terminates the argument
+		static bool TryFindUnquotedArgumentEnd (string buffer, int start, int endOffset, out int argumentEnd)
+		{
+			int depth = 0;
+			for (int i = start; i <= endOffset; i++) {
+				switch (buffer[i]) {
+				case '"': case '\'': case '`':
+					i = buffer.IndexOf (buffer[i], i + 1);
+					if (i < 0) {
+						argumentEnd = -1;
+						return false;
+					}
+					break;
+				case '(': case '[':
+					depth++;
+					break;
+				case ')': case ']': case ',':
+					if (depth == 0) {
+						argumentEnd = i - 1;
+						while (argumentEnd > start && char.IsWhiteSpace (buffer[argumentEnd])) {
+							argumentEnd--;
+						}
+						return i > start;
+					}
+					if (buffer[i] != ',') {
+						depth--;
+					}
+					break;
+				}
+			}
+			argumentEnd = -1;
+			return false;
+		}
+
+		static ExpressionNode ParseSimpleFunctionArgument (bool wasFirst, string buffer, ref int offset, int endOffset, int baseOffset, out bool hasError)
+		{
+			int start = offset;
+
 			var ch = buffer [start];
 			if (ch == '.' || char.IsDigit (ch)) {
 				return ReadArgumentNumber (buffer, ref offset, endOffset, baseOffset, out hasError);
@@ -947,12 +1006,13 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 
 			bool wasEOF = false;
 
-			if (ch == '$' || ch == '%') {
+			if (ch == '$' || ch == '%' || ch == '@') {
 				if (offset < endOffset) {
 					if (buffer[offset + 1] == '(') {
 						offset += 2;
-						ExpressionNode node = ch == '$'
-							? ParseProperty (buffer, ref offset, endOffset, baseOffset, out hasError)
+						ExpressionNode node =
+							ch == '$' ? ParseProperty (buffer, ref offset, endOffset, baseOffset, out hasError)
+							: ch == '@' ? ParseItem (buffer, ref offset, endOffset, baseOffset, out hasError)
 							: ParseMetadata (buffer, ref offset, endOffset, baseOffset, out hasError);
 						return node;
 					}

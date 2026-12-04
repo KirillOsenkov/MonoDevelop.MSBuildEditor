@@ -261,9 +261,10 @@ namespace MonoDevelop.MSBuild.Schema
 
 			string baseDir = null;
 
-			if (rr.AttributeSyntax?.SyntaxKind == MSBuildSyntaxKind.Import_Project && rr.ElementSymbol != null) {
+			// if there is no SDK attribute, the path is relative to this file
+			if (rr?.AttributeSyntax?.SyntaxKind == MSBuildSyntaxKind.Import_Project && rr.Element.Attributes.Get (MSBuildAttributeName.Sdk, true) is XAttribute sdkAttribute) {
 
-				var sdkAtt = rr.Element.Attributes.Get (MSBuildAttributeName.Sdk, true)?.Value;
+				var sdkAtt = sdkAttribute.Value;
 				if (string.IsNullOrEmpty (sdkAtt) || !MSBuildSdkReference.TryParse (sdkAtt, out var sdkRef)) {
 					// if there's an invalid SDK attribute, don't try to provide path completion, it'll be wrong
 					return null;
@@ -334,6 +335,9 @@ namespace MonoDevelop.MSBuild.Schema
 		{
 			var infos = new List<FileOrFolderInfo> ();
 
+			// a property in the path may have several values, so there may be several base paths
+			var names = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
+
 			foreach (var basePath in completionBasePaths) {
 				try {
 					if (!fileSystem.DirectoryExists (basePath)) {
@@ -341,13 +345,17 @@ namespace MonoDevelop.MSBuild.Schema
 					}
 					foreach (var e in fileSystem.GetDirectories (basePath)) {
 						var name = Path.GetFileName (e);
-						infos.Add (new FileOrFolderInfo (name, true, e));
+						if (names.Add (name)) {
+							infos.Add (new FileOrFolderInfo (name, true, e));
+						}
 					}
 
 					if (includeFiles) {
 						foreach (var e in fileSystem.GetFiles (basePath)) {
 							var name = Path.GetFileName (e);
-							infos.Add (new FileOrFolderInfo (name, false, e));
+							if (names.Add (name)) {
+								infos.Add (new FileOrFolderInfo (name, false, e));
+							}
 						}
 					}
 				} catch (Exception ex) {
@@ -379,7 +387,7 @@ namespace MonoDevelop.MSBuild.Schema
 				if (rr.AttributeSymbol is MetadataInfo metadataAttribute && IsMetadataMatch (metadataAttribute)) {
 					return metadataAttribute;
 				}
-				if (rr.AttributeSymbol is MetadataInfo metadataElement && IsMetadataMatch (metadataElement)) {
+				if (rr.ElementSymbol is MetadataInfo metadataElement && IsMetadataMatch (metadataElement)) {
 					return metadataElement;
 				}
 				return doc.GetMetadata (m.itemName, m.metaName, true);
@@ -499,6 +507,10 @@ namespace MonoDevelop.MSBuild.Schema
 			}
 
 			if (rr.AttributeName != null) {
+				// the attribute is not valid on this element
+				if (rr.AttributeSyntax is null) {
+					return null;
+				}
 				return schemas.GetAttributeInfo (rr.AttributeSyntax, rr.ElementName, rr.AttributeName);
 			}
 

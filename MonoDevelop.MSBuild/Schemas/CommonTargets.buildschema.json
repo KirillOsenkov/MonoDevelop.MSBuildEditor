@@ -178,6 +178,30 @@
         "ProduceReferenceAssembly": {
           "description": "Whether to produce a separate reference assembly in addition to the runtime assembly",
           "type": "bool"
+        },
+        "Private": {
+          "description": "Whether the outputs of the referenced project should be copied to the output directory",
+          "type": "bool",
+          "defaultValue": "true"
+        },
+        "AdditionalProperties": "Semicolon separated list of `Name=Value` global properties to set when building the referenced project, in addition to the properties that are set by default",
+        "Properties": "Semicolon separated list of `Name=Value` global properties to set when building the referenced project",
+        "SetConfiguration": "Global property that sets the configuration of the referenced project, in the form `Configuration=Value`",
+        "SetPlatform": "Global property that sets the platform of the referenced project, in the form `Platform=Value`",
+        "SetTargetFramework": "Global property that sets the target framework of the referenced project, in the form `TargetFramework=Value`",
+        "SkipGetTargetFrameworkProperties": {
+          "description": "Whether to skip negotiating the target framework with the referenced project",
+          "type": "bool"
+        },
+        "GlobalPropertiesToRemove": {
+          "description": "Names of global properties that should not be passed to the referenced project",
+          "type": "property-name",
+          "isList": true
+        },
+        "UndefineProperties": {
+          "description": "Names of global properties that should not be passed to the referenced project",
+          "type": "property-name",
+          "isList": true
         }
       }
     },
@@ -230,7 +254,8 @@
             "values": {
               "Never": "Do not copy the file",
               "Always": "Always copy the file",
-              "PreserveNewest": "Copy the file if it is newer than the existing copy"
+              "PreserveNewest": "Copy the file if it is newer than the existing copy",
+              "IfDifferent": "Copy the file if its size or timestamp is different from the existing copy"
             }
           },
           "defaultValue": "Never"
@@ -1036,7 +1061,8 @@
         "type": { "values": {
           "Never": "Do not copy the file",
           "Always": "Always copy the file",
-          "PreserveNewest": "Copy the file if it is newer than the existing copy"
+          "PreserveNewest": "Copy the file if it is newer than the existing copy",
+          "IfDifferent": "Copy the file if its size or timestamp is different from the existing copy"
         }},
         "defaultValue": "Never"
       }

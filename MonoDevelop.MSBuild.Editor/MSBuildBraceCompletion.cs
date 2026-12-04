@@ -9,12 +9,12 @@ namespace MonoDevelop.MSBuild.Editor
 {
 	[Export (typeof (IBraceCompletionDefaultProvider))]
 	[ContentType (MSBuildContentType.Name)]
+	// there is no pair for <> because a > after the caret prevents </ from completing the closing tag,
+	// and none for "" because XmlBraceCompletionCommandHandler inserts the quotes of attribute values
 	[BracePair ('\'', '\'')]
-	[BracePair ('"', '"')]
 	[BracePair ('(', ')')]
 	[BracePair ('[', ']')]
 	[BracePair ('{', '}')]
-	[BracePair ('<', '>')]
 	class MSBuildBraceCompletionProvider : IBraceCompletionDefaultProvider
 	{
 	}

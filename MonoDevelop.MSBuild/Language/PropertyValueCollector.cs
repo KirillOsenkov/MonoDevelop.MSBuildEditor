@@ -13,6 +13,7 @@ using System.Linq;
 
 using MonoDevelop.MSBuild.Evaluation;
 using MonoDevelop.MSBuild.Language.Expressions;
+using MonoDevelop.MSBuild.Schema;
 
 using NuGet.Frameworks;
 
@@ -46,9 +47,6 @@ namespace MonoDevelop.MSBuild.Language
 
 				// this is needed for PackageReference-provided imports to load from the global cache
 				Mark ("NuGetPackageRoot");
-
-				Mark ("_DirectoryBuildPropsBasePath");
-				Mark ("_DirectoryBuildPropsFile");
 			}
 		}
 
@@ -87,6 +85,8 @@ namespace MonoDevelop.MSBuild.Language
 			}
 		}
 
+		public bool IsMarked (string? name) => name is not null && props.ContainsKey (name);
+
 		public IEnumerator<KeyValuePair<string, List<EvaluatedValue>>> GetEnumerator () => props.GetEnumerator ();
 
 		IEnumerator IEnumerable.GetEnumerator () => props.GetEnumerator ();
@@ -102,8 +102,8 @@ namespace MonoDevelop.MSBuild.Language
 
 			void CaptureFramework (string fxStr)
 			{
-				var fx = NuGetFramework.ParseFolder (fxStr);
-				if (fx != null && fx.IsSpecificFramework) {
+				var fx = NuGetFramework.ParseFolder (fxStr.Trim ());
+				if (fx != null && fx.IsSpecificFramework && !list.Contains (fx)) {
 					list.Add (fx);
 				}
 			}
@@ -127,25 +127,26 @@ namespace MonoDevelop.MSBuild.Language
 						CaptureFramework (fxStr);
 					}
 				}
+				if (list.Count > 0) {
+					return list;
+				}
 			}
 
 			if (TryGetValues ("TargetFrameworkIdentifier", out List<EvaluatedValue>? idList) && TryGetValues ("TargetFrameworkVersion", out List<EvaluatedValue>? versionList)) {
-				var id = idList[0].EscapedValue;
+				var id = idList.Select (v => v.EscapedValue?.Trim ()).FirstOrDefault (v => !string.IsNullOrEmpty (v));
 				var version = versionList.Select (v => {
 					string? s = v.Unescape();
 					if (s is null) {
 						return null;
 					}
-					if (s[0] == 'v') {
-						s = s.Substring (1);
-					}
-					if (Version.TryParse (s, out Version? parsed)) {
+					if (Version.TryParse (s.Trim ().TrimStart ('v', 'V'), out Version? parsed)) {
 						return parsed;
 					}
 					return null;
 				}).FirstOrDefault (v => v != null);
 
-				if (version != null && !string.IsNullOrEmpty (id)) {
+				// the .NET SDK uses the placeholder identifier `_` when there is no target framework
+				if (version != null && !string.IsNullOrEmpty (id) && FrameworkInfoProvider.Instance.IsKnownFrameworkIdentifier (id)) {
 					if (TryGetValues ("TargetFrameworkProfile", out List<EvaluatedValue>? profileList)) {
 						var profile = profileList[0].EscapedValue;
 						list.Add (new NuGetFramework (id, version, profile));

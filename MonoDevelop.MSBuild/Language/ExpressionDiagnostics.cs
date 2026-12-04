@@ -41,7 +41,7 @@ class ExpressionDiagnostics
 			ExpressionErrorKind.ExpectingEquals => Return (ExpectingChar, '='),
 			// NOTE: if the base XML editor ever adds support for validating entities, this will be a duplicate error and should be ignored
 			ExpressionErrorKind.IncompleteOrUnsupportedEntity => Return (IncompleteOrUnsupportedEntity),
-			ExpressionErrorKind.UnexpectedCharacter => throw new System.NotImplementedException (),
+			ExpressionErrorKind.UnexpectedCharacter => Return (UnexpectedCharacter),
 			_ => throw new System.Exception ($"Unhandled ExpressionErrorKind '{error.Kind}'")
 		};
 	}

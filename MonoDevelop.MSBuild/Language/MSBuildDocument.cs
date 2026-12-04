@@ -80,13 +80,14 @@ namespace MonoDevelop.MSBuild.Language
 			InferredSchema = MSBuildInferredSchema.Build (projectElement, Filename, IsTopLevel, context);
 		}
 
-		static void GetPropertiesToTrack (PropertyValueCollector propertyVals, MSBuildProjectElement project)
+		protected static void GetPropertiesToTrack (PropertyValueCollector propertyVals, MSBuildProjectElement project)
 		{
 			foreach (var el in project.Elements) {
 				if (el is MSBuildImportElement imp) {
-					var impAtt = imp.ProjectAttribute?.Value;
-					if (impAtt != null) {
-						MarkProperties (impAtt);
+					MarkImportProperties (imp);
+				} else if (el is MSBuildImportGroupElement importGroup) {
+					foreach (var groupedImport in importGroup.GetElements<MSBuildImportElement> ()) {
+						MarkImportProperties (groupedImport);
 					}
 				} else if (el is MSBuildUsingTaskElement ut) {
 					var afAtt = ut.AssemblyFileAttribute?.Value;
@@ -96,9 +97,25 @@ namespace MonoDevelop.MSBuild.Language
 				}
 			}
 
+			// the marked properties may be computed from other properties, which are defined before them
+			foreach (var propertyGroup in project.GetElements<MSBuildPropertyGroupElement> ().Reverse ()) {
+				foreach (var property in propertyGroup.Elements.Reverse ()) {
+					if (propertyVals.IsMarked (property.Name) && property.Value is ExpressionNode propertyValue) {
+						MarkProperties (propertyValue);
+					}
+				}
+			}
+
+			void MarkImportProperties (MSBuildImportElement import)
+			{
+				if (import.ProjectAttribute?.Value is ExpressionNode importPath) {
+					MarkProperties (importPath);
+				}
+			}
+
 			void MarkProperties (ExpressionNode expr)
 			{
-				foreach (var prop in expr.WithAllDescendants ().OfType<ExpressionProperty> ()) {
+				foreach (var prop in expr.WithAllDescendants ().OfType<ExpressionPropertyName> ()) {
 					propertyVals.Mark (prop.Name);
 				}
 			}
@@ -109,6 +126,15 @@ namespace MonoDevelop.MSBuild.Language
 			var projectAttributeSdks = GetProjectAttributeSdks (project, context).ToList ();
 
 			var sdkElements = project.SdkElements;
+
+			// properties in this file are often used in the paths of imports in other files, which have not been parsed yet
+			if (string.Equals (System.IO.Path.GetFileName (Filename), "Directory.Build.props", System.StringComparison.OrdinalIgnoreCase)) {
+				foreach (var propertyGroup in project.GetElements<MSBuildPropertyGroupElement> ()) {
+					foreach (var property in propertyGroup.Elements) {
+						context.PropertyCollector.Mark (property.Name);
+					}
+				}
+			}
 
 			//tag the properties we need to track for the imports
 			GetPropertiesToTrack (context.PropertyCollector, project);
@@ -208,7 +234,8 @@ namespace MonoDevelop.MSBuild.Language
 						if (import.IsResolved) {
 							Annotations.Add (importAtt.XAttribute, new NavigationAnnotation (import.Filename, loc));
 						} else {
-							ReportUnresolvedImport (Diagnostics, import, loc, element.ConditionAttribute is not null);
+							bool isConditioned = element.ConditionAttribute is not null || element.Parent?.GetAttribute (MSBuildSyntaxKind.ImportGroup_Condition) is not null;
+							ReportUnresolvedImport (Diagnostics, import, loc, isConditioned);
 						}
 					}
 				}

@@ -45,11 +45,31 @@ namespace MonoDevelop.MSBuild.Tests.Editor.Completion
 			);
 
 		[Test]
+		public Task TypeAttributeWithQuoteAtEndOfLine ()
+			=> TestTypeCommands (
+				"Attribute.csproj",
+				"<Project>\n  $\n</Project>\n",
+				"<Import Project=\"",
+				"<Project>\n  <Import Project=\"$\"\n</Project>\n"
+			);
+
+		[Test]
+		public Task TypeAttributeAndValueAtEndOfLine ()
+			=> TestTypeCommands (
+				"Attribute.csproj",
+				"<Project>\n  $\n</Project>\n",
+				"<Import Project=\"foo\" />",
+				"<Project>\n  <Import Project=\"foo\" />$\n</Project>\n"
+			);
+
+		// typing </ inserts the entire closing tag, and typing its name after that does not insert the name again
+
+		[Test]
 		public Task CommitClosingTagAtEof ()
 			=> TestTypeCommands (
 				"ClosingTag.csproj",
 				"<Project>\n  <PropertyGroup>\n    <foo>hello</foo>\n  $",
-				"</Prop\n",
+				"</Prop",
 				"<Project>\n  <PropertyGroup>\n    <foo>hello</foo>\n  </PropertyGroup>$"
 			);
 
@@ -58,7 +78,7 @@ namespace MonoDevelop.MSBuild.Tests.Editor.Completion
 			=> TestTypeCommands (
 				"ClosingTag.csproj",
 				"<Project>\n  <PropertyGroup>\n    <foo>hello</foo>\n  $\n</Project>\n",
-				"</Prop\n",
+				"</Prop",
 				"<Project>\n  <PropertyGroup>\n    <foo>hello</foo>\n  </PropertyGroup>$\n</Project>\n"
 			);
 	}

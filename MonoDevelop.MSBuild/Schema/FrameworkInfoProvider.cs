@@ -28,6 +28,10 @@ namespace MonoDevelop.MSBuild.Schema
 	// FIXME: this should really be something that schemas can extend
 	partial class FrameworkInfoProvider
 	{
+		// the latest version offered in completion. the next few versions are accepted without validation, so that a new
+		// .NET release does not cause warnings until this is updated
+		const int LatestNetCoreMajorVersion = 11;
+
 		public static FrameworkInfoProvider Instance { get; } = new FrameworkInfoProvider ();
 
 		readonly List<KnownFramework> frameworks = new();
@@ -55,7 +59,7 @@ namespace MonoDevelop.MSBuild.Schema
 		{
 			Version CreateVersion (int versionMajor, int versionMinor, int versionBuild) => versionBuild > -1 ? new Version (versionMajor, versionMinor, versionBuild) : new Version (versionMajor, versionMinor);
 			void AddLegacy (string? shortName, string identifier, int versionMajor, int versionMinor, int versionBuild = -1, string? profile = null, string? deprecationMessage = null)
-				=> frameworks.Add (new KnownFramework (shortName, identifier, CreateVersion (versionMajor, versionMinor, versionBuild), profile, deprecationMessage));
+				=> frameworks.Add (new KnownFramework (shortName, identifier, CreateVersion (versionMajor, versionMinor, versionBuild), profile, deprecationMessage: deprecationMessage));
 
 			void AddNetFx (string shortName, int versionMajor, int versionMinor, int versionBuild = -1, string? profile = null) => AddLegacy (shortName, FxID.NETFramework, versionMajor, versionMinor, versionBuild, profile);
 
@@ -66,7 +70,7 @@ namespace MonoDevelop.MSBuild.Schema
 			AddNetFx ("net35-client", 3, 5, profile: "Client");
 			AddNetFx ("net40", 4, 0);
 			AddNetFx ("net40-client", 4, 0, profile: "Client");
-			AddNetFx ("net403", 4, 0);
+			AddNetFx ("net403", 4, 0, 3);
 			AddNetFx ("net45", 4, 5);
 			AddNetFx ("net451", 4, 5, 1);
 			AddNetFx ("net452", 4, 5, 2);
@@ -157,7 +161,7 @@ namespace MonoDevelop.MSBuild.Schema
 			AddNetCore (3, 1, "netcoreapp3.1");
 
 			AddNetCore (5, 0, "net5.0");
-			AddNetCore (5, 0, "net5.0-windows");
+			AddNetCore (5, 0, "net5.0-windows", KnownPlatform.Windows);
 
 			AddNetCore (6, 0, "net6.0");
 			AddNetCore (6, 0, "net6.0-windows", KnownPlatform.Windows);
@@ -176,25 +180,17 @@ namespace MonoDevelop.MSBuild.Schema
 			AddNetCore (7, 0, "net7.0-tvos", KnownPlatform.tvOS);
 			AddNetCore (7, 0, "net7.0-tizen", KnownPlatform.Tizen);
 
-			AddNetCore (8, 0, "net8.0");
-			AddNetCore (8, 0, "net8.0-windows", KnownPlatform.Windows);
-			AddNetCore (8, 0, "net8.0-android", KnownPlatform.Android);
-			AddNetCore (8, 0, "net8.0-ios", KnownPlatform.iOS);
-			AddNetCore (8, 0, "net8.0-maccatalyst", KnownPlatform.MacCatalyst);
-			AddNetCore (8, 0, "net8.0-macos", KnownPlatform.macOS);
-			AddNetCore (8, 0, "net8.0-tvos", KnownPlatform.tvOS);
-			AddNetCore (7, 0, "net8.0-tizen", KnownPlatform.Tizen);
-			AddNetCore (7, 0, "net8.0-browser", KnownPlatform.Browser);
-
-			AddNetCore (9, 0, "net9.0");
-			AddNetCore (9, 0, "net9.0-windows", KnownPlatform.Windows);
-			AddNetCore (9, 0, "net9.0-android", KnownPlatform.Android);
-			AddNetCore (9, 0, "net9.0-ios", KnownPlatform.iOS);
-			AddNetCore (9, 0, "net9.0-maccatalyst", KnownPlatform.MacCatalyst);
-			AddNetCore (9, 0, "net9.0-macos", KnownPlatform.macOS);
-			AddNetCore (9, 0, "net9.0-tvos", KnownPlatform.tvOS);
-			AddNetCore (7, 0, "net9.0-tizen", KnownPlatform.Tizen);
-			AddNetCore (7, 0, "net9.0-browser", KnownPlatform.Browser);
+			for (int major = 8; major <= LatestNetCoreMajorVersion; major++) {
+				AddNetCore (major, 0, $"net{major}.0");
+				AddNetCore (major, 0, $"net{major}.0-windows", KnownPlatform.Windows);
+				AddNetCore (major, 0, $"net{major}.0-android", KnownPlatform.Android);
+				AddNetCore (major, 0, $"net{major}.0-ios", KnownPlatform.iOS);
+				AddNetCore (major, 0, $"net{major}.0-maccatalyst", KnownPlatform.MacCatalyst);
+				AddNetCore (major, 0, $"net{major}.0-macos", KnownPlatform.macOS);
+				AddNetCore (major, 0, $"net{major}.0-tvos", KnownPlatform.tvOS);
+				AddNetCore (major, 0, $"net{major}.0-tizen", KnownPlatform.Tizen);
+				AddNetCore (major, 0, $"net{major}.0-browser", KnownPlatform.Browser);
+			}
 
 			AddLegacy (null, FxID.MonoAndroid, 1, 0);
 			AddLegacy (null, FxID.MonoAndroid, 2, 3);
@@ -348,6 +344,10 @@ namespace MonoDevelop.MSBuild.Schema
 				return FrameworkNameValidationResult.UnknownIdentifier;
 			}
 			if (!foundVersion) {
+				if (framework.Framework == FxID.NETCoreApp && framework.Version.Minor == 0
+					&& framework.Version.Major > LatestNetCoreMajorVersion && framework.Version.Major <= LatestNetCoreMajorVersion + 3) {
+					return FrameworkNameValidationResult.OK;
+				}
 				// for UAP we can't validate the revisions as we don't have the data, so just ignore it
 				if (framework.Framework == "UAP" && framework.Version.Major == 10 && framework.Version.Minor == 0) {
 					return FrameworkNameValidationResult.OK;
@@ -538,7 +538,7 @@ namespace MonoDevelop.MSBuild.Schema
 			case ".netstandard":
 				return WithVersion (".NET Standard");
 			case ".netcoreapp":
-				if (fx.Version.Major <= 5) {
+				if (fx.Version.Major < 5) {
 					return WithVersion (".NET Core");
 				}
 				if (string.IsNullOrEmpty (fx.Platform)) {

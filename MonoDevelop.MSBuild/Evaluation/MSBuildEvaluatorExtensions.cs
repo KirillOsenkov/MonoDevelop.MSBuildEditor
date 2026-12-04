@@ -66,6 +66,10 @@ namespace MonoDevelop.MSBuild.Evaluation
 			case ExpressionNodeKind.ArgumentLiteralString:
 				return ((ExpressionArgumentLiteral)expression).Value;
 
+			// an unquoted function argument such as Directory.Build.props is parsed as a class reference
+			case ExpressionNodeKind.ClassReference:
+				return ((ExpressionClassReference)expression).Name;
+
 			default:
 				LogUnsupportedNodeKind (context.Logger, expression.NodeKind);
 				return null;
@@ -108,7 +112,17 @@ namespace MonoDevelop.MSBuild.Evaluation
 				if (p == null) {
 					continue;
 				}
-				yield return MSBuildEscaping.FromMSBuildPath (p, baseDirectory);
+				if (p.IndexOf (';') < 0) {
+					yield return MSBuildEscaping.FromMSBuildPath (p, baseDirectory);
+					continue;
+				}
+				// the value may be a list of paths, e.g. the .NET SDK imports $(AfterMicrosoftNETSdkTargets)
+				foreach (var item in p.Split (';')) {
+					var trimmed = item.Trim ();
+					if (trimmed.Length > 0) {
+						yield return MSBuildEscaping.FromMSBuildPath (trimmed, baseDirectory);
+					}
+				}
 			}
 		}
 
@@ -133,7 +147,7 @@ namespace MonoDevelop.MSBuild.Evaluation
 			case ExpressionProperty prop: {
 				if (prop.Expression is ExpressionPropertyFunctionInvocation inv) {
 					if (TryEvaluatePropertyFunction (context, inv, out object? propEvalResult)) {
-						yield return Stringify (propEvalResult) ?? "";
+						yield return prefix + Stringify (propEvalResult);
 					}
 					yield break;
 				}
@@ -182,6 +196,33 @@ namespace MonoDevelop.MSBuild.Evaluation
 				yield break;
 			}
 
+			// each result is an entire list, e.g. the value of TargetFrameworks
+			case ListExpression list: {
+				const int maxResults = 50;
+				var results = new List<string> { prefix ?? "" };
+				for (int i = 0; i < list.Nodes.Count; i++) {
+					var extended = new List<string> ();
+					foreach (var result in results) {
+						string listPrefix = i == 0 ? result : result + list.Separator;
+						int countBefore = extended.Count;
+						if (list.Nodes[i] is not ExpressionError) {
+							extended.AddRange (EvaluateWithPermutation (context, listPrefix, list.Nodes[i], depth + 1));
+						}
+						if (extended.Count == countBefore) {
+							extended.Add (listPrefix);
+						}
+						if (extended.Count >= maxResults) {
+							break;
+						}
+					}
+					results = extended;
+				}
+				foreach (var result in results) {
+					yield return result;
+				}
+				yield break;
+			}
+
 			default:
 				LogOnlySupportSimplePropertiesAndExpressions (context.Logger);
 				yield break;
@@ -202,6 +243,10 @@ namespace MonoDevelop.MSBuild.Evaluation
 				}
 			} else {
 				instance = EvaluateNode (context, inv.Target);
+				if (instance is null && inv.Target is ExpressionPropertyName) {
+					// an undefined property is an empty string
+					instance = "";
+				}
 				if (instance is null) {
 					LogCannotInvokeFunctionOnNull (context.Logger);
 					result = null;
@@ -227,6 +272,9 @@ namespace MonoDevelop.MSBuild.Evaluation
 			var args = EvaluateArguments (context, inv);
 
 			try {
+				if (TryExecuteAdditionalFunction (receiver, functionName, args, out result)) {
+					return true;
+				}
 				// TODO: reflection based dispatch
 				if (Microsoft.Build.Evaluation.Expander.Function.TryExecuteWellKnownFunction (
 					receiver, functionName, filesystem, out result,
@@ -265,9 +313,65 @@ namespace MonoDevelop.MSBuild.Evaluation
 		{
 			var results = new object?[arguments.Count];
 			for (int i = 0; i < results.Length; i++) {
-				results[i] = EvaluateNode (context, arguments[i]);
+				// an undefined property is an empty string
+				results[i] = EvaluateNode (context, arguments[i]) ?? "";
 			}
 			return results;
+		}
+
+		// functions that are not handled by TryExecuteWellKnownFunction but are common in imports
+		static bool TryExecuteAdditionalFunction (Type receiver, string functionName, object?[] args, out object? result)
+		{
+			result = null;
+
+			if (receiver == typeof (Microsoft.Build.Evaluation.IntrinsicFunctions)) {
+				switch (functionName.ToLowerInvariant ()) {
+				case "normalizepath":
+				case "normalizedirectory":
+					// these throw if the path is empty, which is expected here as not all properties are evaluated
+					if (Array.TrueForAll (args, a => a is string) && Array.Exists (args, a => a is string { Length: > 0 })) {
+						var paths = Array.ConvertAll (args, a => (string)a!);
+						result = functionName.Length == "normalizepath".Length
+							? Microsoft.Build.Evaluation.IntrinsicFunctions.NormalizePath (paths)
+							: Microsoft.Build.Evaluation.IntrinsicFunctions.NormalizeDirectory (paths);
+					}
+					return true;
+				case "gettargetframeworkversion":
+					if (args.Length == 2 && args[0] is string tfm && args[1] is double versionPartCount) {
+						result = Microsoft.Build.Evaluation.IntrinsicFunctions.GetTargetFrameworkVersion (tfm, (int)versionPartCount);
+						return true;
+					}
+					return false;
+				}
+				return false;
+			}
+
+			if (args.Length != 1 || args[0] is not string arg) {
+				return false;
+			}
+			if (receiver == typeof (System.IO.Path)) {
+				switch (functionName.ToLowerInvariant ()) {
+				case "getfilenamewithoutextension":
+					result = System.IO.Path.GetFileNameWithoutExtension (arg);
+					return true;
+				case "getextension":
+					result = System.IO.Path.GetExtension (arg);
+					return true;
+				case "getpathroot":
+					result = System.IO.Path.GetPathRoot (arg);
+					return true;
+				}
+			} else if (receiver == typeof (Environment) && string.Equals (functionName, nameof (Environment.GetEnvironmentVariable), StringComparison.OrdinalIgnoreCase)) {
+				result = Environment.GetEnvironmentVariable (arg) ?? "";
+				return true;
+			} else if (receiver == typeof (Environment) && string.Equals (functionName, nameof (Environment.GetFolderPath), StringComparison.OrdinalIgnoreCase)) {
+				// the argument may be qualified, e.g. SpecialFolder.ProgramFiles
+				if (Enum.TryParse (arg.Substring (arg.LastIndexOf ('.') + 1), ignoreCase: true, out Environment.SpecialFolder folder)) {
+					result = Environment.GetFolderPath (folder);
+					return true;
+				}
+			}
+			return false;
 		}
 
 		static Type? TryGetStaticFunctionReceiver (ExpressionClassReference classRef)
@@ -286,6 +390,8 @@ namespace MonoDevelop.MSBuild.Evaluation
 				return typeof (Version);
 			} else if (string.Equals (classRef.Name, "System.Guid", StringComparison.OrdinalIgnoreCase)) {
 				return typeof (Guid);
+			} else if (string.Equals (classRef.Name, "System.Environment", StringComparison.OrdinalIgnoreCase)) {
+				return typeof (Environment);
 			}
 
 			return null;

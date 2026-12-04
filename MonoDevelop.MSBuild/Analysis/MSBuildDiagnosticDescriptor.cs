@@ -31,12 +31,13 @@ namespace MonoDevelop.MSBuild.Analysis
 		internal string GetFormattedMessageAndTitle (object[]? messageArgs)
 		{
 			try {
-				string? message = messageArgs != null && messageArgs.Length > 0 && MessageFormat is string format
-					? string.Format (MessageFormat, messageArgs)
-					: MessageFormat;
-				return string.IsNullOrEmpty (message)
-					? Title
-					: Title + Environment.NewLine + message;
+				bool hasArgs = messageArgs != null && messageArgs.Length > 0;
+				if (string.IsNullOrEmpty (MessageFormat)) {
+					// descriptors without a message may have placeholders in the title
+					return hasArgs ? string.Format (Title, messageArgs!) : Title;
+				}
+				string message = hasArgs ? string.Format (MessageFormat!, messageArgs!) : MessageFormat!;
+				return Title + Environment.NewLine + message;
 			} catch (FormatException ex) {
 				// this is likely to be called from somewhere other than where the diagnostic was constructed
 				// so ensure the error has enough info to track it down

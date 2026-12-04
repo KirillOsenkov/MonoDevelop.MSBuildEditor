@@ -67,8 +67,13 @@ namespace MonoDevelop.MSBuild.Analyzers
 				end--;
 			}
 
-			int count = start - end + 1;
+			int count = end - start + 1;
 			if (count == 1) {
+				return concat.Nodes[start];
+			}
+
+			// the compiler also accepts comma separated codes: $(NoWarn),1591
+			if (count > 1 && concat.Nodes[start] is ExpressionProperty && concat.Nodes[start + 1] is ExpressionText separator && separator.Value.TrimStart ().StartsWith (",", System.StringComparison.Ordinal)) {
 				return concat.Nodes[start];
 			}
 

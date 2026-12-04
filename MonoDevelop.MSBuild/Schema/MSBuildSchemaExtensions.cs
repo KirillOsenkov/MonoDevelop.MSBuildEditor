@@ -438,7 +438,8 @@ namespace MonoDevelop.MSBuild.Schema
 			}
 
 			resolvedValue = null;
-			isError = true;
+			// analyzers, tasks and targets define their own warning codes, so the set of known codes is never complete
+			isError = valueDescriptor.ValueKindWithoutModifiers () != MSBuildValueKind.WarningCode && valueDescriptor?.CustomType?.BaseKind != MSBuildValueKind.WarningCode;
 			return false;
 		}
 	}

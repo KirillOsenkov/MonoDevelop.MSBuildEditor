@@ -156,6 +156,11 @@ namespace MonoDevelop.MSBuild.Language
 			}
 
 			try {
+				// the sibling props file is parsed before this file, so collect the properties that are used by the imports in this file
+				if (doc.FileKind == MSBuildFileKind.Targets && xdocument.RootElement is XElement rootElement && rootElement.Name.Equals (MSBuildElementName.Project, true)) {
+					GetPropertiesToTrack (propVals, new MSBuildProjectElement (rootElement));
+				}
+
 				//if this is a targets file, try to import the sibling props file at the top_
 				var propsImport = TryImportSibling (MSBuildFileKind.Targets, MSBuildFileExtension.props);
 
@@ -171,8 +176,9 @@ namespace MonoDevelop.MSBuild.Language
 
 				doc.Build (xdocument, parseContext);
 
-				// if we didn't find any explicit imports, add some default schemas and imports
-				if (!doc.Imports.Any (imp => !imp.IsImplicitImport)) {
+				// if we didn't find any explicit imports, add some default schemas and imports.
+				// files that are not projects are imported by projects, so they need these unless they import an SDK themselves.
+				if (!doc.Imports.Any (imp => !imp.IsImplicitImport && (doc.FileKind.IsProject () || IsNetSdk (imp.Sdk)))) {
 					AddFallbackImports (doc, parseContext);
 				}
 
@@ -200,17 +206,14 @@ namespace MonoDevelop.MSBuild.Language
 			}
 
 			try {
-				if (previous != null) {
-					// try to recover some values that may have been collected from the imports, as they
-					// will not have been re-evaluated
-					var fx = previous.Frameworks.FirstOrDefault ();
-					if (fx != null) {
-						propVals.Collect (doc.FileEvaluationContext, "TargetFramework", new ExpressionText (0, fx.GetShortFolderName (), true));
-						propVals.Collect (doc.FileEvaluationContext, "TargetFrameworkVersion", new ExpressionText (0, FrameworkInfoProvider.FormatDisplayVersion (fx.Version), true));
-						propVals.Collect (doc.FileEvaluationContext, "TargetFrameworkIdentifier", new ExpressionText (0, fx.Framework, true));
-					}
+				var frameworks = propVals.GetFrameworks ();
+				if (frameworks.Count == 0 && previous is not null && previous.Frameworks.Count > 0) {
+					// the imports have not been re-evaluated, so recover the values that came from them. only use these
+					// if this file does not define the target framework itself, else edits to it would be ignored.
+					propVals.Collect (doc.FileEvaluationContext, "TargetFrameworkIdentifier", new ExpressionText (0, previous.Frameworks[0].Framework, true));
+					frameworks = propVals.GetFrameworks ();
 				}
-				doc.Frameworks = propVals.GetFrameworks ();
+				doc.Frameworks = frameworks.Count > 0 || previous is null ? frameworks : previous.Frameworks;
 			} catch (Exception ex) {
 				LogUnhandledErrorDeterminingTargetFramework (logger, ex);
 			}
@@ -230,6 +233,8 @@ namespace MonoDevelop.MSBuild.Language
 
 			return doc;
 		}
+
+		static bool IsNetSdk (string? sdk) => sdk is not null && sdk.StartsWith ("Microsoft.NET.Sdk", StringComparison.OrdinalIgnoreCase);
 
 		static void AddFallbackImports (MSBuildRootDocument doc, MSBuildParserContext parseContext)
 		{

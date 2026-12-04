@@ -50,7 +50,7 @@ internal static class SdkCompletion
 				string name = Path.GetFileName (dir);
 				var targetsFileExists = File.Exists (Path.Combine (dir, "Sdk", "Sdk.targets"));
 				if (targetsFileExists && sdks.Add (name)) {
-					items.Add (new SdkInfo (name, null, Path.Combine (dir, name)));
+					items.Add (new SdkInfo (name, null, Path.Combine (dir, "Sdk")));
 				}
 			}
 		}

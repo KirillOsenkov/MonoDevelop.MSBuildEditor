@@ -95,7 +95,8 @@ namespace MonoDevelop.MSBuild.Analyzers
 		static bool IsConditionInvalidForPackageReferences (MSBuildAttribute condition)
 		{
 			foreach (var prop in condition.Value.WithAllDescendants ().OfType<ExpressionPropertyName> ()) {
-				if (!string.Equals (prop.Name, "TargetFramework", StringComparison.OrdinalIgnoreCase)) {
+				// other properties have the same value during restore, so conditions on them work as expected
+				if (string.Equals (prop.Name, "Configuration", StringComparison.OrdinalIgnoreCase)) {
 					return true;
 				}
 			}
@@ -104,13 +105,25 @@ namespace MonoDevelop.MSBuild.Analyzers
 
 		static bool HasSubsequentPackageReferences (MSBuildWhenElement whenElement)
 		{
+			if (HasPackageReferences (whenElement)) {
+				return true;
+			}
 			foreach (var sibling in whenElement.FollowingSiblings) {
-				foreach (var itemGroup in sibling.GetElements<MSBuildItemGroupElement> ()) {
-					if (itemGroup.HasPackageReferenceItems ())
-						return true;
+				if (HasPackageReferences (sibling)) {
+					return true;
 				}
 			}
 			return false;
+
+			static bool HasPackageReferences (MSBuildElement element)
+			{
+				foreach (var itemGroup in element.GetElements<MSBuildItemGroupElement> ()) {
+					if (itemGroup.HasPackageReferenceItems ()) {
+						return true;
+					}
+				}
+				return false;
+			}
 		}
 	}
 }

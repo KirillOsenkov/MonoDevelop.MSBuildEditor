@@ -141,7 +141,8 @@ namespace MonoDevelop.MSBuild.Language
 
 			case MSBuildSyntaxKind.Property:
 				// TODO: reuse the existing resolved symbol
-				if (!IsPropertyUsed (elementName, ReferenceUsage.Read, out _)) {
+				// properties in props files are there for the files that import them
+				if (Document.FileKind != MSBuildFileKind.Props && !IsPropertyUsed (elementName, ReferenceUsage.Read, out _)) {
 					Diagnostics.Add (
 						CoreDiagnostics.UnreadProperty,
 						element.NameSpan,
@@ -536,6 +537,9 @@ namespace MonoDevelop.MSBuild.Language
 				case MSBuildSyntaxKind.Sdk_Name:
 				case MSBuildSyntaxKind.Import_Sdk:
 					break;
+				// an empty value is meaningful, e.g. PackagePath="" is the root of the package
+				case MSBuildSyntaxKind.Item_Metadata:
+					break;
 				// else report a generic warning
 				default:
 					if (attributeSyntax.Required) {
@@ -575,7 +579,11 @@ namespace MonoDevelop.MSBuild.Language
 			MSBuildValueKind kindWithoutModifiers = valueSymbol.ValueKindWithoutModifiers ();
 
 			if (expression is ListExpression list) {
-				if (!allowLists) {
+				// a semicolon in free text is not a list separator
+				bool isFreeText = kindWithoutModifiers is MSBuildValueKind.Label or MSBuildValueKind.String;
+				if (isFreeText) {
+					// nothing to validate
+				} else if (!allowLists) {
 					Diagnostics.Add (
 					CoreDiagnostics.UnexpectedList,
 					new TextSpan (list.Nodes[0].End, list.End - list.Nodes[0].End),
@@ -606,6 +614,10 @@ namespace MonoDevelop.MSBuild.Language
 			foreach (var n in expression.WithAllDescendants ()) {
 				switch (n) {
 				case ExpressionError err:
+					// appending a list value with a trailing separator is common and harmless, e.g. $(DefineConstants);FOO;
+					if (err.Kind == ExpressionErrorKind.EmptyListEntry && expression is ListExpression l && l.Nodes[l.Nodes.Count - 1] == err) {
+						break;
+					}
 					var (desc, args) = ExpressionDiagnostics.GetExpressionError (err, valueSymbol);
 					Diagnostics.Add (desc, new TextSpan (err.Offset, Math.Max (1, err.Length)), args);
 					break;
@@ -828,11 +840,11 @@ namespace MonoDevelop.MSBuild.Language
 						AddErrorWithArgs (CoreDiagnostics.InvalidVersion, value);
 						break;
 					}
-					fxv = new Version (Math.Max (fxv.Major, 0), Math.Max (fxv.Minor, 0), Math.Max (fxv.Revision, 0), Math.Max (fxv.Build, 0));
+					fxv = new Version (Math.Max (fxv.Major, 0), Math.Max (fxv.Minor, 0), Math.Max (fxv.Build, 0), Math.Max (fxv.Revision, 0));
 					if (Document is MSBuildRootDocument d && d.Frameworks.Count > 0) {
 						bool foundMatch = false;
 						foreach (var fx in d.Frameworks) {
-							if (FrameworkInfoProvider.AreVersionsEquivalent (fx.Version, fxv) && FrameworkInfoProvider.Instance.IsKnownFrameworkVersion (fx.Framework, fxv)) {
+							if (FrameworkInfoProvider.Instance.IsKnownFrameworkVersion (fx.Framework, fxv)) {
 								foundMatch = true;
 							}
 						}
@@ -937,10 +949,29 @@ namespace MonoDevelop.MSBuild.Language
 					return true;
 				}
 			}
-			return false;
+
+			return usage == ReferenceUsage.Write && IsExternallyDefinedProperty (propertyName);
 		}
 
-		bool IsMetadataUsed (string itemName, string metadataName, ReferenceUsage usage, out MetadataInfo? resolvedMetadata)
+		/// <summary>
+		/// Whether the property may be defined by something other than a project file
+		/// </summary>
+		bool IsExternallyDefinedProperty (string propertyName)
+		{
+			if (Document is MSBuildRootDocument rootDocument && rootDocument.Environment.EnvironmentVariables.ContainsKey (propertyName)) {
+				return true;
+			}
+
+			// environment variables that are only defined on build machines, e.g. GITHUB_ACTIONS
+			if (propertyName.IndexOf ('_') > 0 && propertyName.All (c => c == '_' || char.IsUpper (c) || char.IsDigit (c))) {
+				return true;
+			}
+
+			// defined by NuGet for a PackageReference with GeneratePathProperty
+			return propertyName.Length > 3 && propertyName.StartsWith ("Pkg", StringComparison.Ordinal);
+		}
+
+		bool IsMetadataUsed(string itemName, string metadataName, ReferenceUsage usage, out MetadataInfo? resolvedMetadata)
 		{
 			// if it's been found in an imported file or an explicit schema, it's valid
 			resolvedMetadata = GetSchemasExcludingCurrentDocInferred ().GetMetadata (itemName, metadataName, true);

@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Microsoft.Extensions.Logging;
 
@@ -91,6 +92,7 @@ namespace MonoDevelop.MSBuild.Language
 			switch (element.SyntaxKind) {
 			case MSBuildSyntaxKind.Item:
 				CollectItem (element.Name, ReferenceUsage.Write);
+				CollectCompilerVisibleSymbols (element);
 				goto default;
 			case MSBuildSyntaxKind.Property:
 				CollectProperty (element.Name, ReferenceUsage.Write);
@@ -167,6 +169,44 @@ namespace MonoDevelop.MSBuild.Language
 			foreach (var child in element.Elements) {
 				Build (child, parseContext);
 			}
+		}
+
+		/// <summary>
+		/// The properties and metadata listed in these items are read by analyzers and source generators
+		/// </summary>
+		void CollectCompilerVisibleSymbols (MSBuildElement element)
+		{
+			bool isProperty = element.IsElementNamed ("CompilerVisibleProperty");
+			if (!isProperty && !element.IsElementNamed ("CompilerVisibleItemMetadata")) {
+				return;
+			}
+
+			string? metadataName = null, include = null;
+			foreach (var att in element.Attributes) {
+				if (att.SyntaxKind == MSBuildSyntaxKind.Item_Include) {
+					include = att.XAttribute.Value;
+				} else if (att.IsNamed ("MetadataName")) {
+					metadataName = att.XAttribute.Value;
+				}
+			}
+
+			if (string.IsNullOrEmpty (include) || (!isProperty && !IsName (metadataName))) {
+				return;
+			}
+
+			foreach (var value in include!.Split (';')) {
+				var name = value.Trim ();
+				if (!IsName (name)) {
+					continue;
+				}
+				if (isProperty) {
+					CollectProperty (name, ReferenceUsage.Read);
+				} else {
+					CollectMetadata (name, metadataName!, ReferenceUsage.Read);
+				}
+			}
+
+			static bool IsName (string? value) => !string.IsNullOrEmpty (value) && value!.All (c => char.IsLetterOrDigit (c) || c == '_' || c == '-');
 		}
 
 		static MSBuildValueKind GetAttributeKind (MSBuildElement element, MSBuildAttribute att)

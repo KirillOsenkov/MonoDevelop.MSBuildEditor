@@ -48,6 +48,14 @@
           "13.0": {
             "description": "The compiler accepts syntax from C# 13.0 and below",
             "aliases": [ "13" ]
+          },
+          "14.0": {
+            "description": "The compiler accepts syntax from C# 14.0 and below",
+            "aliases": [ "14" ]
+          },
+          "15.0": {
+            "description": "The compiler accepts syntax from C# 15.0 and below",
+            "aliases": [ "15" ]
           }
         }
       },

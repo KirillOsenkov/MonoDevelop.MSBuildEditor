@@ -16,7 +16,7 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 			if (!hasError) {
 				ConsumeSpace (buffer, ref startOffset, endOffset);
 				if (startOffset <= endOffset) {
-					return new IncompleteExpressionError (startOffset, false, ExpressionErrorKind.UnexpectedCharacter, expr, out _);
+					return new IncompleteExpressionError (baseOffset + startOffset, false,ExpressionErrorKind.UnexpectedCharacter, expr, out _);
 				}
 			}
 
@@ -60,7 +60,8 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 					if (offset > endOffset) {
 						operand = new ExpressionError (baseOffset + offset, ExpressionErrorKind.ExpectingValue, out hasError);
 					} else {
-						operand = ParseConditionOperand (buffer, ref offset, endOffset, baseOffset, out hasError);
+						bool isComparand = op != ExpressionOperatorKind.Or && op != ExpressionOperatorKind.And;
+						operand = ParseConditionOperand (buffer, ref offset, endOffset, baseOffset, out hasError, isComparand);
 					}
 				}
 
@@ -108,7 +109,7 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 			switch (ch) {
 			case '=': {
 					offset++;
-					if (offset < endOffset && buffer[offset] == '=') {
+					if (offset <= endOffset && buffer[offset] == '=') {
 						offset++;
 						return ExpressionOperatorKind.Equal;
 					}
@@ -117,7 +118,7 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 				}
 			case '>': {
 					offset++;
-					if (offset < endOffset && buffer[offset] == '=') {
+					if (offset <= endOffset && buffer[offset] == '=') {
 						offset++;
 						return ExpressionOperatorKind.GreaterThanOrEqual;
 					}
@@ -125,7 +126,7 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 				}
 			case '<': {
 					offset++;
-					if (offset < endOffset && buffer[offset] == '=') {
+					if (offset <= endOffset && buffer[offset] == '=') {
 						offset++;
 						return ExpressionOperatorKind.LessThanOrEqual;
 					}
@@ -133,7 +134,7 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 				}
 			case '!': {
 					offset++;
-					if (offset < endOffset && buffer[offset] == '=') {
+					if (offset <= endOffset && buffer[offset] == '=') {
 						offset++;
 						return ExpressionOperatorKind.NotEqual;
 					}
@@ -156,7 +157,36 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 			return default;
 		}
 
-		static ExpressionNode ParseConditionOperand (string buffer, ref int offset, int endOffset, int baseOffset, out bool hasError)
+		// MSBuild accepts strings without quotes if they consist of letters, digits and underscores, e.g. $(TargetFramework) == net472
+		static bool TryReadUnquotedConditionString (string buffer, ref int offset, int endOffset, int baseOffset, bool isComparand, out ExpressionNode node)
+		{
+			node = null;
+
+			int end = offset;
+			while (end <= endOffset && (char.IsLetterOrDigit (buffer[end]) || buffer[end] == '_')) {
+				end++;
+			}
+
+			int next = end;
+			ConsumeSpace (buffer, ref next, endOffset);
+			char nextChar = next <= endOffset ? buffer[next] : '\0';
+
+			// it's a function call, or the operand of a boolean operator, which can only be a function name
+			if (nextChar == '(' || (!isComparand && nextChar != '=' && nextChar != '!' && nextChar != '<' && nextChar != '>' && nextChar != '&')) {
+				return false;
+			}
+
+			string value = buffer.Substring (offset, end - offset);
+			if (bool.TryParse (value, out _)) {
+				return false;
+			}
+
+			node = new ExpressionText (baseOffset + offset, value, true);
+			offset = end;
+			return true;
+		}
+
+		static ExpressionNode ParseConditionOperand (string buffer, ref int offset, int endOffset, int baseOffset, out bool hasError, bool isComparand = false)
 		{
 			int start = offset;
 
@@ -206,10 +236,17 @@ namespace MonoDevelop.MSBuild.Language.Expressions
 			}
 			else if (ch == '!') {
 				offset++;
-				var operand = ParseConditionOperand (buffer, ref offset, endOffset, baseOffset, out hasError);
+				ConsumeSpace (buffer, ref offset, endOffset);
+				ExpressionNode operand = offset > endOffset
+					? new ExpressionError (baseOffset + offset, ExpressionErrorKind.ExpectingValue, out hasError)
+					: ParseConditionOperand (buffer, ref offset, endOffset, baseOffset, out hasError);
 				return ExpressionConditionOperator.Not (baseOffset + start, operand);
 			}
-			else if (char.IsLetter (ch)) {
+			else if ((char.IsLetter (ch) || ch == '_') && TryReadUnquotedConditionString (buffer, ref offset, endOffset, baseOffset, isComparand, out var unquotedString)) {
+				hasError = false;
+				return unquotedString;
+			}
+			else if (ch is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z')) {
 				var name = TryReadNameAsciiLettersOnly (buffer, ref offset, endOffset);
 				if (bool.TryParse (name, out bool boolVal)) {
 					hasError = false;

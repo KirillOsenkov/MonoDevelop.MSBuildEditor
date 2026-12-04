@@ -56,11 +56,21 @@ partial class MSBuildDiagnosticQuickInfoSource : IAsyncQuickInfoSource
 		SnapshotSpan? applicableToSpan = null;
 
 		foreach (var mappingSpan in tagMappingSpans) {
+			// the tagged text may have been deleted
+			var tagSpans = mappingSpan.Span.GetSpans (snapshot);
+			if (tagSpans.Count == 0) {
+				continue;
+			}
+
 			var diagnostic = mappingSpan.Tag.Diagnostic;
 			elements.Add (displayElementFactory.GetDiagnosticTooltip (diagnostic));
 
-			var tagSpan = mappingSpan.Span.GetSpans (snapshot).First ();
+			var tagSpan = tagSpans[0];
 			applicableToSpan = applicableToSpan.HasValue ? (applicableToSpan.Value.Overlap (tagSpan)?? triggerSpan) : tagSpan;
+		}
+
+		if (elements.Count == 0) {
+			return null;
 		}
 
 		applicableToSpan ??= triggerSpan;

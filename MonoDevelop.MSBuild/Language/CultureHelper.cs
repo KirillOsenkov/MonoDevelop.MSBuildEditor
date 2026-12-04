@@ -80,9 +80,10 @@ static class CultureHelper
 
 	public static bool IsKnownCulture (string cultureName) => TryGetKnownCulture (cultureName, out _);
 
-	public static bool IsValidLcid (string value, out int lcid) => int.TryParse (value, out lcid) && lcid > 0;
+	// 0 is the neutral locale, which is the usual value for COMReference items
+	public static bool IsValidLcid (string value, out int lcid) => int.TryParse (value, out lcid) && lcid >= 0;
 
-	public static bool IsKnownLcid (int lcid) => knownCulturesByLcid.Value.ContainsKey (lcid);
+	public static bool IsKnownLcid (int lcid) => lcid == 0 || knownCulturesByLcid.Value.ContainsKey (lcid);
 
 	public static bool TryGetLcidSymbol (string lcidString, [NotNullWhen (true)] out ITypedSymbol? lcidSymbol)
 	{

@@ -567,7 +567,7 @@ namespace MonoDevelop.MSBuild.Language
 		public const string TargetFrameworkHasUnknownVersion_Id = nameof (TargetFrameworkHasUnknownVersion);
 		public static readonly MSBuildDiagnosticDescriptor TargetFrameworkHasUnknownVersion = new (
 			TargetFrameworkHasUnknownVersion_Id,
-			"Unknown target platform",
+			"Unknown target framework version",
 			"The target framework `{0}` has an unknown version `{1}`",
 			MSBuildDiagnosticSeverity.Warning);
 

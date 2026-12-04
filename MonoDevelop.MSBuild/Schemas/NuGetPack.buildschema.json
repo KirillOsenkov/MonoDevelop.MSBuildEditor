@@ -205,7 +205,8 @@
         "type": "bool"
       },
       "PackagePath": {
-        "description": "The item's path within the package. If it has a trailing slash, the filename will be appended.",
+        "description": "The item's path within the package. If it has a trailing slash, the filename will be appended. May be a list of paths.",
+        "isList": true,
         "type": "file-or-folder"
       },
       "PackageCopyToOutput": {
