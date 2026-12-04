@@ -22,28 +22,17 @@ namespace MonoDevelop.MSBuild.Analyzers
 			MSBuildDiagnosticSeverity.Error
 		);
 
-		public const string UseRuntimeIdentifierForSingleRIDDiagnosticId = nameof (UseRuntimeIdentifierForSingleRID);
-
-		readonly MSBuildDiagnosticDescriptor UseRuntimeIdentifierForSingleRID = new MSBuildDiagnosticDescriptor (
-			UseRuntimeIdentifierForSingleRIDDiagnosticId,
-			"Use RuntimeIdentifier for single RID",
-			"When targeting a single RID, use the RuntimeIdentifier property instead of RuntimeIdentifiers",
-			MSBuildDiagnosticSeverity.Warning
-		);
-
 		public override ImmutableArray<MSBuildDiagnosticDescriptor> SupportedDiagnostics { get; }
 
 		public RuntimeIdentifierOrRuntimeIdentifiersAnalyzer ()
 		{
-			SupportedDiagnostics = ImmutableArray.Create (
-				UseRuntimeIdentifiersForMultipleRIDs, UseRuntimeIdentifierForSingleRID
-			);
+			SupportedDiagnostics = ImmutableArray.Create (UseRuntimeIdentifiersForMultipleRIDs);
 		}
 
+		// NOTE: a single RID in RuntimeIdentifiers is valid. It is only used by restore, whereas RuntimeIdentifier makes the build specific to that RID.
 		public override void Initialize (MSBuildAnalysisContext context)
 		{
 			context.RegisterPropertyWriteAction (AnalyzeRuntimeIdentifier, "RuntimeIdentifier");
-			context.RegisterPropertyWriteAction (AnalyzeRuntimeIdentifiers, "RuntimeIdentifiers");
 			context.RegisterCoreDiagnosticFilter (CoreDiagnosticFilter, CoreDiagnostics.UnexpectedList.Id);
 		}
 
@@ -53,13 +42,6 @@ namespace MonoDevelop.MSBuild.Analyzers
 			// however, once we attach parsed expressions into the AST they will likely have all options enabled and could be lists
 			if (ctx.Node is ListExpression || (ctx.Node is ExpressionText t && t.Value.IndexOf (';') > -1)) {
 				ctx.ReportDiagnostic (new MSBuildDiagnostic (UseRuntimeIdentifiersForMultipleRIDs, ctx.XElement.Span));
-			}
-		}
-
-		void AnalyzeRuntimeIdentifiers (PropertyWriteDiagnosticContext ctx)
-		{
-			if (ctx.Node is ExpressionText t && t.Value.IndexOf (';') < 0) {
-				ctx.ReportDiagnostic (new MSBuildDiagnostic (UseRuntimeIdentifierForSingleRID, ctx.XElement.Span));
 			}
 		}
 

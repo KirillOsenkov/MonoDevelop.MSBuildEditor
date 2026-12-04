@@ -72,7 +72,8 @@
       "type": [
         "enable",
         "true",
-        "disable"
+        "disable",
+        "false"
       ]
     },
     // TODO: namespace validation

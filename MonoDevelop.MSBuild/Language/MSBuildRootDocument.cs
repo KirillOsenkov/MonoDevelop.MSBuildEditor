@@ -41,6 +41,11 @@ namespace MonoDevelop.MSBuild.Language
 
 		public IMSBuildEvaluationContext? FileEvaluationContext { get; private set; }
 
+		/// <summary>
+		/// Includes the values of the properties that were collected to resolve the imports and target frameworks
+		/// </summary>
+		public IMSBuildEvaluationContext? CollectedValuesEvaluationContext { get; private set; }
+
 		public new List<MSBuildDiagnostic> Diagnostics => base.Diagnostics!;
 
 		public new AnnotationTable<XObject> Annotations => base.Annotations!;
@@ -92,10 +97,14 @@ namespace MonoDevelop.MSBuild.Language
 				importedFiles.Add (filePath);
 			}
 
+			// many of the properties in the imported files depend on the target framework, so the imports can't be reused if it changed
+			doc.targetFrameworkText = GetTargetFrameworkText (xdocument);
+			bool canReuseImports = previous?.targetFrameworkText == doc.targetFrameworkText;
+
 			var parseContext = new MSBuildParserContext (
 				environment,
 				doc,
-				previous,
+				canReuseImports ? previous : null,
 				importedFiles,
 				filePath,
 				propVals,
@@ -105,6 +114,7 @@ namespace MonoDevelop.MSBuild.Language
 				token);
 
 			doc.FileEvaluationContext = MSBuildFileEvaluationContext.Create (parseContext.ProjectEvaluationContext, logger, filePath);
+			doc.CollectedValuesEvaluationContext = new MSBuildCollectedValuesEvaluationContext (doc.FileEvaluationContext, propVals);
 
 			string MakeRelativeMSBuildPathAbsolute (string path)
 			{
@@ -232,6 +242,22 @@ namespace MonoDevelop.MSBuild.Language
 			}
 
 			return doc;
+		}
+
+		string? targetFrameworkText;
+
+		static string GetTargetFrameworkText (XDocument document)
+		{
+			if (document.RootElement is not XElement project) {
+				return "";
+			}
+			return string.Join (
+				"|",
+				project.Elements
+					.Where (group => group.Name.Equals (MSBuildElementName.PropertyGroup, true))
+					.SelectMany (group => group.Elements)
+					.Where (property => property.Name.Equals ("TargetFramework", true) || property.Name.Equals ("TargetFrameworks", true))
+					.Select (property => (property.FirstChild as XText)?.Text.Trim ()));
 		}
 
 		static bool IsNetSdk (string? sdk) => sdk is not null && sdk.StartsWith ("Microsoft.NET.Sdk", StringComparison.OrdinalIgnoreCase);

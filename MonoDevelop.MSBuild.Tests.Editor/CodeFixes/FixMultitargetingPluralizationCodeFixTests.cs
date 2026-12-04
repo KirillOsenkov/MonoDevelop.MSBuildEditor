@@ -57,25 +57,6 @@ class FixMultitargetingPluralizationCodeFixTests : MSBuildEditorTest
 	}
 
 	[Test]
-	public Task DepluralizeRuntimeIdentifiers ()
-	{
-		return this.TestCodeFix<RuntimeIdentifierOrRuntimeIdentifiersAnalyzer, FixMultitargetingPluralizationFixProvider> (
-@"<Project>
-  <PropertyGroup>
-    <Runtim|eIdentifiers>windows-x64</RuntimeIdentifiers>
-  </PropertyGroup>
-</Project>
-",
-			"Change 'RuntimeIdentifiers' to 'RuntimeIdentifier'",
-			1,
-@"<Project>
-  <PropertyGroup>
-    <RuntimeIdentifier>windows-x64</RuntimeIdentifier>
-  </PropertyGroup>
-</Project>
-");
-	}
-	[Test]
 	public Task PluralizeRuntimeIdentifier ()
 	{
 		return this.TestCodeFix<RuntimeIdentifierOrRuntimeIdentifiersAnalyzer, FixMultitargetingPluralizationFixProvider> (

@@ -116,6 +116,11 @@ namespace MonoDevelop.MSBuild.Schema
 
 		static IEnumerable<TaskInfo> GetAllTaskVariants (this IEnumerable<IMSBuildSchema> schemas, string taskName)
 		{
+			// these have more accurate types and descriptions than the task assembly
+			if (MSBuildIntrinsics.Tasks.TryGetValue (taskName, out TaskInfo? intrinsicTask)) {
+				yield return intrinsicTask;
+			}
+
 			//definitions take precedence over inference
 			foreach (var schema in schemas) {
 				if (schema.Tasks.TryGetValue (taskName, out TaskInfo? task)) {
@@ -419,6 +424,13 @@ namespace MonoDevelop.MSBuild.Schema
 				return false;
 			}
 
+			bool isWarningCode = valueDescriptor.ValueKindWithoutModifiers () == MSBuildValueKind.WarningCode || valueDescriptor?.CustomType?.BaseKind == MSBuildValueKind.WarningCode;
+
+			// the compiler accepts its own warning codes without the prefix
+			if (isWarningCode && int.TryParse (value, out int warningNumber)) {
+				value = $"CS{warningNumber:D4}";
+			}
+
 			var valueComparer = (valueDescriptor?.CustomType?.CaseSensitive ?? false) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 			foreach (var kv in knownValues) {
 				if (string.Equals (kv.Name, value, valueComparer)) {
@@ -438,8 +450,9 @@ namespace MonoDevelop.MSBuild.Schema
 			}
 
 			resolvedValue = null;
-			// analyzers, tasks and targets define their own warning codes, so the set of known codes is never complete
-			isError = valueDescriptor.ValueKindWithoutModifiers () != MSBuildValueKind.WarningCode && valueDescriptor?.CustomType?.BaseKind != MSBuildValueKind.WarningCode;
+			// analyzers, tasks and targets define their own warning codes, so the set of known codes is never complete,
+			// and only the common runtime identifiers are listed
+			isError = !isWarningCode && valueDescriptor.ValueKindWithoutModifiers () != MSBuildValueKind.RuntimeID;
 			return false;
 		}
 	}

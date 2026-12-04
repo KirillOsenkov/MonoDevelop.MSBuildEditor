@@ -20,23 +20,30 @@ class NuGetFrameworkWrapper
 {
 	public static NuGetFrameworkWrapper CreateInstance () => new NuGetFrameworkWrapper ();
 
+	// conditions are not evaluated, so the value may be a list, e.g. from TargetFrameworks. NuGetFramework.Parse asserts that it is not.
+	static NuGetFramework Parse (string tfm)
+	{
+		int separator = tfm.IndexOf (';');
+		return NuGetFramework.Parse (separator < 0 ? tfm : tfm.Substring (0, separator).Trim ());
+	}
+
 	internal string GetTargetFrameworkIdentifier (string tfm)
-		=> NuGetFramework.Parse (tfm).Framework;
+		=> Parse (tfm).Framework;
 
 	internal string GetTargetFrameworkVersion (string tfm, int minVersionPartCount)
-		=> GetNonZeroVersionParts (NuGetFramework.Parse (tfm).Version, minVersionPartCount);
+		=> GetNonZeroVersionParts (Parse (tfm).Version, minVersionPartCount);
 
 	internal bool IsCompatible (string target, string candidate)
 		=> DefaultCompatibilityProvider.Instance.IsCompatible (
-			NuGetFramework.Parse (target),
-			NuGetFramework.Parse (candidate)
+			Parse (target),
+			Parse (candidate)
 		);
 
 	internal string GetTargetPlatformIdentifier (string tfm)
-		=> NuGetFramework.Parse (tfm).Platform;
+		=> Parse (tfm).Platform;
 
 	internal string GetTargetPlatformVersion (string tfm, int minVersionPartCount)
-		=> GetNonZeroVersionParts (NuGetFramework.Parse (tfm).PlatformVersion, minVersionPartCount);
+		=> GetNonZeroVersionParts (Parse (tfm).PlatformVersion, minVersionPartCount);
 
 	// from https://raw.githubusercontent.com/dotnet/msbuild/7434b575d12157ef98aeaad3b86c8f235f551c41/src/Build/Utilities/NuGetFrameworkWrapper.cs
 	private string GetNonZeroVersionParts (Version version, int minVersionPartCount)

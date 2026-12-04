@@ -243,6 +243,10 @@ namespace MonoDevelop.MSBuild.Language
 					break;
 				case ExpressionMetadata em:
 					if (em.ItemName == null || offset >= em.MetadataNameOffset) {
+						// the name has not been typed yet
+						if (em.MetadataName is null) {
+							break;
+						}
 						rr.ReferenceKind = MSBuildReferenceKind.Metadata;
 						rr.ReferenceOffset = em.MetadataNameOffset;
 						rr.Reference = (em.GetItemName (), em.MetadataName);

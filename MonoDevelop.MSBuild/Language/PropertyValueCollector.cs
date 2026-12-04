@@ -23,17 +23,26 @@ namespace MonoDevelop.MSBuild.Language
 	{
 		readonly Dictionary<string, List<EvaluatedValue>?> props = new (StringComparer.OrdinalIgnoreCase);
 
+		// all values in the order in which they were collected
+		readonly List<(string name, EvaluatedValue value)> collectedValues = [];
+
+		static readonly HashSet<string> targetFrameworkProperties = new (StringComparer.OrdinalIgnoreCase) {
+			"TargetFramework",
+			"TargetFrameworks",
+			"_ShortFrameworkVersion",
+			"_ShortFrameworkIdentifier",
+			"TargetFrameworkIdentifier",
+			"TargetFrameworkVersion",
+			"TargetFrameworkProfile",
+			"TargetFrameworkMoniker"
+		};
+
 		public PropertyValueCollector (bool collectTargetFrameworks)
 		{
 			if (collectTargetFrameworks) {
-				Mark ("TargetFramework");
-				Mark ("TargetFrameworks");
-				Mark ("_ShortFrameworkVersion");
-				Mark ("_ShortFrameworkIdentifier");
-				Mark ("TargetFrameworkIdentifier");
-				Mark ("TargetFrameworkVersion");
-				Mark ("TargetFrameworkProfile");
-				Mark ("TargetFrameworkMoniker");
+				foreach (var name in targetFrameworkProperties) {
+					Mark (name);
+				}
 
 				//HACK hardcode these, the values are used in imports of the file that defines them
 				//so the automatic simple marking doesn't work
@@ -69,9 +78,36 @@ namespace MonoDevelop.MSBuild.Language
 
 				foreach (var val in combinedContext.EvaluateWithPermutation (value).ToList ()) {
 					if (!string.IsNullOrEmpty (val)) {
-						values.Add (new EvaluatedValue (val));
+						var evaluatedValue = new EvaluatedValue (val);
+						values.Add (evaluatedValue);
+						collectedValues.Add ((name, evaluatedValue));
 					}
 				}
+			}
+		}
+
+		public int CollectedValueCount => collectedValues.Count;
+
+		/// <summary>
+		/// Gets the values that were collected since <see cref="CollectedValueCount"/> had the specified value
+		/// </summary>
+		public (string name, EvaluatedValue value)[] GetCollectedValues (int startIndex) => collectedValues.Skip (startIndex).ToArray ();
+
+		/// <summary>
+		/// Adds the values that were collected from a file that is not being parsed again. This does not include
+		/// the target framework, as its value in the imported files depends on the project, which may have changed.
+		/// </summary>
+		public void AddCollectedValues ((string name, EvaluatedValue value)[] previousValues)
+		{
+			foreach (var (name, value) in previousValues) {
+				if (targetFrameworkProperties.Contains (name)) {
+					continue;
+				}
+				if (!props.TryGetValue (name, out var values) || values is null) {
+					props[name] = values = [];
+				}
+				values.Add (value);
+				collectedValues.Add ((name, value));
 			}
 		}
 

@@ -241,6 +241,11 @@ namespace MonoDevelop.MSBuild.Language
 
 		public static MSBuildNavigationResult? GetPathFromNode (ExpressionNode node, MSBuildRootDocument document, ILogger logger)
 		{
+			// this is the case for MSBuildRootDocument.Empty, which is used to resolve the syntax while typing
+			if (document.CollectedValuesEvaluationContext is null) {
+				return null;
+			}
+
 			try {
 				var path = MSBuildCompletionExtensions.EvaluateExpressionAsPaths (node, document).FirstOrDefault ();
 				if (path != null && File.Exists (path)) {

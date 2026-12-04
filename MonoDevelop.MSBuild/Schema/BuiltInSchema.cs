@@ -54,7 +54,11 @@ static class BuiltInSchema
 		([ BuiltInSchemaId.ILCompiler ], null, "Microsoft.NETCore.Native.targets"),
 		([ BuiltInSchemaId.ILLink ], null, "Microsoft.NET.ILLink.targets"),
 		([ BuiltInSchemaId.JavaScript ], "Microsoft.VisualStudio.JavaScript.Sdk", sdkTargets),
-		([ BuiltInSchemaId.NetSdk ], "Microsoft.NET.Sdk", sdkTargets),
+		// the targets for trimming and native AOT are in packages that are only referenced when they are enabled,
+		// but their properties and items are commonly set in any project
+		([ BuiltInSchemaId.NetSdk,
+		   BuiltInSchemaId.ILCompiler,
+		   BuiltInSchemaId.ILLink ], "Microsoft.NET.Sdk", sdkTargets),
 		([ BuiltInSchemaId.NuGet ], null, "NuGet.targets"),
 		([ BuiltInSchemaId.NuGetPack ], null, "NuGet.Build.Tasks.Pack.targets"),
 		([ BuiltInSchemaId.GrpcProtobuf ], null, "Google.Protobuf.Tools.targets"),

@@ -118,7 +118,7 @@ namespace MonoDevelop.MSBuild.Language
 					return TriggerState.Value;
 				}
 
-				if (typedChar == '\\' || (!isTypedChar && text.Value[text.Length-1] == '\\')) {
+				if (IsDirectorySeparator (typedChar) || (!isTypedChar && IsDirectorySeparator (text.Value[text.Length - 1]))) {
 					spanLength = 0;
 					triggerNode = triggerExpression;
 					return TriggerState.DirectorySeparator;
@@ -149,11 +149,19 @@ namespace MonoDevelop.MSBuild.Language
 					return TriggerState.Value;
 				}
 
+				//eager trigger on first char after /
+				if (isTypedChar && IsDirectorySeparator (val[val.Length - 2]) && IsPossiblePathSegmentStart (typedChar)) {
+					spanLength = 1;
+					spanStart = triggerPos - spanLength;
+					triggerNode = triggerExpression;
+					return TriggerState.DirectorySeparator;
+				}
+
 				if (isExplicit) {
-					var lastSlash = text.Value.LastIndexOf ('\\');
+					var lastSlash = text.Value.LastIndexOfAny (directorySeparators);
 					if (lastSlash != -1) {
-						spanStart = lastSlash + 1;
-						spanLength = text.Length - spanStart;
+						spanLength = text.Length - lastSlash - 1;
+						spanStart = triggerPos - spanLength;
 						triggerNode = triggerExpression;
 						return TriggerState.DirectorySeparator;
 					}
@@ -188,13 +196,13 @@ namespace MonoDevelop.MSBuild.Language
 
 			// path separator completion
 			if (triggerNode is ExpressionText lit) {
-				if (lit.Length > 0 && lit.Value[lit.Length - 1] == '\\') {
+				if (lit.Length > 0 && IsDirectorySeparator (lit.Value[lit.Length - 1])) {
 					return TriggerState.DirectorySeparator;
 				}
 
 				//explicit trigger grabs back to last slash, if any
 				if (isExplicit) {
-					var lastSlash = lit.Value.LastIndexOf ('\\');
+					var lastSlash = lit.Value.LastIndexOfAny (directorySeparators);
 					if (lastSlash != -1) {
 						spanLength = lit.Length - lastSlash - 1;
 						spanStart = triggerPos - spanLength;
@@ -203,8 +211,17 @@ namespace MonoDevelop.MSBuild.Language
 				}
 
 				//eager trigger on first char after /
-				if (!isExplicit && lit.Length > 1 && lit.Value[lit.Value.Length-2] == '\\' && IsPossiblePathSegmentStart (typedChar)) {
+				if (!isExplicit && lit.Length > 1 && IsDirectorySeparator (lit.Value[lit.Value.Length - 2]) && IsPossiblePathSegmentStart (typedChar)) {
 					spanLength = 1;
+					spanStart = triggerPos - spanLength;
+					return TriggerState.DirectorySeparator;
+				}
+
+				// the value of a property before the path segment may end with a slash, e.g. $(MSBuildThisFileDirectory)
+				if ((isExplicit || (isTypedChar && lit.Length == 1 && IsPossiblePathSegmentStart (typedChar)))
+					&& lit.Parent is ConcatExpression concat && concat.Nodes.Count > 1
+					&& concat.Nodes[concat.Nodes.Count - 1] == lit && concat.Nodes[concat.Nodes.Count - 2] is ExpressionProperty) {
+					spanLength = lit.Length;
 					spanStart = triggerPos - spanLength;
 					return TriggerState.DirectorySeparator;
 				}
@@ -359,6 +376,10 @@ namespace MonoDevelop.MSBuild.Language
 				return TriggerState.None;
 			}
 
+			if (isExplicit && triggerNode is ExpressionProperty { IsSimpleProperty: true }) {
+				return TriggerState.DirectorySeparator;
+			}
+
 			return TriggerState.None;
 
 			bool IsPossiblePathSegmentStart (char c) => c == '_' || char.IsLetterOrDigit (c) || c == '.';
@@ -371,6 +392,10 @@ namespace MonoDevelop.MSBuild.Language
 				=> ee.Parent is ExpressionConditionOperator
 					|| ee is IncompleteExpressionError iee && iee.IncompleteNode is ExpressionConditionFunction;
 		}
+
+		static readonly char[] directorySeparators = { '\\', '/' };
+
+		static bool IsDirectorySeparator (char c) => c is '\\' or '/';
 
 		public enum TriggerState
 		{
@@ -419,6 +444,22 @@ namespace MonoDevelop.MSBuild.Language
 				}
 				triggerNode = triggerNode.Parent;
 			}
+		}
+
+		/// <summary>
+		/// Whether the end of the incomplete condition is in the argument of the Exists function, which is a path.
+		/// </summary>
+		/// <param name="path">The incomplete path, or <c>null</c> if it is empty.</param>
+		public static bool IsInExistsArgument (ExpressionNode condition, out ExpressionNode path)
+		{
+			var function = condition.WithAllDescendants ().OfType<ExpressionConditionFunction> ().LastOrDefault ();
+			if (function?.Arguments is null || function.End < condition.End || !string.Equals (function.Name?.Name, "Exists", StringComparison.OrdinalIgnoreCase)) {
+				path = null;
+				return false;
+			}
+
+			path = function.Arguments.WithAllDescendants ().FirstOrDefault (n => n is ExpressionText or ConcatExpression or ExpressionProperty && n.End >= condition.End);
+			return true;
 		}
 
 		public static IEnumerable<ISymbol> GetComparandCompletions (MSBuildRootDocument doc, IMSBuildFileSystem fileSystem, IReadOnlyList<ExpressionNode> variables, ILogger logger, bool includePrivateSymbols)
@@ -494,12 +535,16 @@ namespace MonoDevelop.MSBuild.Language
 			case TriggerState.ItemName:
 				return doc.GetItems (includePrivateSymbols);
 			case TriggerState.MetadataName:
-				return doc.GetMetadata (null, true);
+				// the expression ends at the caret, so the last metadata reference is the one being completed
+				var metadataItemName = triggerExpression?.WithAllDescendants ().OfType<ExpressionMetadata> ().LastOrDefault ()?.GetItemName ();
+				return doc.GetMetadata (metadataItemName, true);
 			case TriggerState.PropertyName:
 				bool includeReadOnly = rr.AttributeSyntax?.SyntaxKind != Syntax.MSBuildSyntaxKind.Output_PropertyName;
 				return doc.GetProperties (includeReadOnly, includePrivateSymbols);
 			case TriggerState.MetadataOrItemName:
-				return ((IEnumerable<ISymbol>)doc.GetItems (includePrivateSymbols)).Concat (doc.GetMetadata (null, true));
+				// unqualified metadata in a transform belongs to the transformed item
+				var transformedItemName = GetEnclosingItem (triggerExpression?.WithAllDescendants ().LastOrDefault ())?.Name;
+				return ((IEnumerable<ISymbol>)doc.GetItems (includePrivateSymbols)).Concat (doc.GetMetadata (transformedItemName, true));
 			case TriggerState.DirectorySeparator:
 				return fileSystem.GetFilenameCompletions (kind, doc, triggerExpression, triggerLength, logger, rr);
 			case TriggerState.PropertyFunctionName:
@@ -517,6 +562,14 @@ namespace MonoDevelop.MSBuild.Language
 				return MSBuildIntrinsics.ConditionFunctions.Values;
 			}
 			throw new InvalidOperationException ($"Unhandled TriggerState {trigger}");
+		}
+
+		static ExpressionItem GetEnclosingItem (ExpressionNode node)
+		{
+			while (node is not null and not ExpressionItem) {
+				node = node.Parent;
+			}
+			return (ExpressionItem)node;
 		}
 
 		[LoggerMessage (EventId = 0, Level = LogLevel.Warning, Message = "Expression text '{expression}' is not consistent with typed character '{typedChar}")]

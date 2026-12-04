@@ -13,6 +13,7 @@ using System.Linq;
 
 using MonoDevelop.MSBuild.Analysis;
 using MonoDevelop.MSBuild.Dom;
+using MonoDevelop.MSBuild.Evaluation;
 using MonoDevelop.MSBuild.Language.Expressions;
 using MonoDevelop.MSBuild.Language.Syntax;
 using MonoDevelop.MSBuild.Schema;
@@ -61,6 +62,11 @@ namespace MonoDevelop.MSBuild.Language
 
 		public MSBuildSchema? Schema { get; internal set; }
 		public MSBuildInferredSchema? InferredSchema { get; private set; }
+
+		/// <summary>
+		/// The property values that were collected from this file and its imports, if it was imported by another file
+		/// </summary>
+		internal (string name, EvaluatedValue value)[]? CollectedPropertyValues { get; set; }
 
 		public void Build (XDocument doc, MSBuildParserContext context)
 		{

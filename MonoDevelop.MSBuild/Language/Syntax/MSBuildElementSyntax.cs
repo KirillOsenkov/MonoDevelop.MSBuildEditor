@@ -384,8 +384,9 @@ namespace MonoDevelop.MSBuild.Language.Syntax
 			Task.attributes = [
 				new (Task, AttributeName.Condition, ElementDescriptions.Task_Condition, MSBuildSyntaxKind.Task_Condition, MSBuildValueKind.Condition, helpUrl : HelpUrls.Attribute_Condition),
 				new (Task, AttributeName.ContinueOnError, ElementDescriptions.Task_ContinueOnError, MSBuildSyntaxKind.Task_ContinueOnError, MSBuildValueKind.ContinueOnError),
-				new (Task, AttributeName.Architecture, ElementDescriptions.Task_Architecture, MSBuildSyntaxKind.Task_Architecture, MSBuildValueKind.TaskArchitecture),
-				new (Task, AttributeName.Runtime, ElementDescriptions.Task_Runtime, MSBuildSyntaxKind.Task_Runtime, MSBuildValueKind.TaskRuntime),
+				// these have a prefix so that they do not conflict with the parameters of the task
+				new (Task, AttributeName.MSBuildArchitecture, ElementDescriptions.Task_Architecture, MSBuildSyntaxKind.Task_Architecture, MSBuildValueKind.TaskArchitecture),
+				new (Task, AttributeName.MSBuildRuntime, ElementDescriptions.Task_Runtime, MSBuildSyntaxKind.Task_Runtime, MSBuildValueKind.TaskRuntime),
 				taskParameterAtt
 			];
 

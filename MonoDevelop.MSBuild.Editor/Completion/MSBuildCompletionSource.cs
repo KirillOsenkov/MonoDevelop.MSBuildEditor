@@ -125,7 +125,7 @@ namespace MonoDevelop.MSBuild.Editor.Completion
 			return TaskCompleted (GetBuiltInEntityItems ());
 		}
 
-		CompletionItem CreateCompletionItem (MSBuildCompletionDocumentationProvider documentationProvider, ISymbol symbol, XmlCompletionItemKind xmlCompletionItemKind, string prefix = null, string annotation = null, bool addDescriptionHint = false)
+		CompletionItem CreateCompletionItem (MSBuildCompletionDocumentationProvider documentationProvider, ISymbol symbol, XmlCompletionItemKind xmlCompletionItemKind, string prefix = null, string annotation = null, bool addDescriptionHint = false, bool isInSingleQuotes = false)
 		{
 			ImageElement image;
 
@@ -142,6 +142,13 @@ namespace MonoDevelop.MSBuild.Editor.Completion
 
 			string displayText = value;
 			string insertText = value;
+			if (symbol is FileOrFolderInfo) {
+				// escape the characters in names of files that are not valid in the document
+				insertText = insertText.Replace ("&", "&amp;");
+				if (isInSingleQuotes) {
+					insertText = insertText.Replace ("'", "%27");
+				}
+			}
 			string filterText = value;
 			string sortText = value;
 			string suffix = null;
@@ -159,6 +166,10 @@ namespace MonoDevelop.MSBuild.Editor.Completion
 			var item = new CompletionItem (displayText, this, image, ImmutableArray<CompletionFilter>.Empty, suffix, insertText, sortText, filterText, ImmutableArray<ImageElement>.Empty);
 			documentationProvider.AttachDocumentation (item, symbol);
 			item.AddKind (xmlCompletionItemKind);
+			if (symbol is FileOrFolderInfo fileOrFolder) {
+				// used by MSBuildCompletionCommitManager
+				item.Properties.AddProperty (typeof (FileOrFolderInfo), fileOrFolder);
+			}
 			return item;
 		}
 
@@ -183,6 +194,11 @@ namespace MonoDevelop.MSBuild.Editor.Completion
 				spineParser.TryGetIncompleteValue (triggerLocation.Snapshot, out var expression, out var valueSpan, cancellationToken: token);
 				expression ??= "";
 				int exprStartPos = valueSpan?.Start ?? triggerLocation;
+
+				// the trigger logic expects the expression to end at the caret, see MSBuildCompletionTrigger
+				if (expression.Length > triggerLocation - exprStartPos) {
+					expression = expression.Substring (0, triggerLocation - exprStartPos);
+				}
 
 				var triggerState = GetTriggerState (
 					expression,
@@ -325,6 +341,15 @@ namespace MonoDevelop.MSBuild.Editor.Completion
 
 			bool isValue = triggerState == TriggerState.Value;
 
+			ExpressionNode existsPath = null;
+			bool isExistsPath = kind == MSBuildValueKind.Condition
+				&& (isValue || triggerState == TriggerState.DirectorySeparator)
+				&& IsInExistsArgument (trigger.Expression, out existsPath);
+
+			if (triggerState == TriggerState.DirectorySeparator || isExistsPath || (isValue && kind.IsPath ())) {
+				context.Session.Properties[MSBuildCompletionCommitManager.IsPathSessionKey] = true;
+			}
+
 			var items = new List<CompletionItem> ();
 
 			if (trigger.ComparandVariables != null && isValue) {
@@ -380,13 +405,21 @@ namespace MonoDevelop.MSBuild.Editor.Completion
 					items.Add (CreateCompletionItem (context.DocumentationProvider, value, XmlCompletionItemKind.AttributeValue, addDescriptionHint: addDescriptionHint));
 				}
 
+			} else if (isExistsPath) {
+				int segmentLength = isValue ? existsPath?.Length ?? 0 : trigger.SpanLength;
+				if (fileSystem.GetFilenameCompletions (MSBuildValueKind.FileOrFolder, doc, existsPath, segmentLength, Logger) is IReadOnlyList<ISymbol> paths) {
+					foreach (var path in paths) {
+						items.Add (CreateCompletionItem (context.DocumentationProvider, path, XmlCompletionItemKind.AttributeValue, isInSingleQuotes: true));
+					}
+				}
 			} else {
 				//FIXME: can we avoid awaiting this unless we actually need to resolve a function? need to propagate async downwards
 				await provider.FunctionTypeProvider.EnsureInitialized (token);
 				if (GetCompletionInfos (rr, triggerState, valueSymbol, trigger.Expression, trigger.SpanLength, doc, provider.FunctionTypeProvider, fileSystem, Logger, includePrivateSymbols, kindIfUnknown: kind) is IEnumerable<ISymbol> completionInfos) {
 					bool addDescriptionHint = CompletionHelpers.ShouldAddHintForCompletions (valueSymbol);
+					bool isInSingleQuotes = rr.Attribute?.ValueOffset is int valueOffset && valueOffset > 0 && context.TriggerLocation.Snapshot[valueOffset - 1] == '\'';
 					foreach (var ci in completionInfos) {
-						items.Add (CreateCompletionItem (context.DocumentationProvider, ci, XmlCompletionItemKind.AttributeValue, addDescriptionHint: addDescriptionHint));
+						items.Add (CreateCompletionItem (context.DocumentationProvider, ci, XmlCompletionItemKind.AttributeValue, addDescriptionHint: addDescriptionHint, isInSingleQuotes: isInSingleQuotes));
 					}
 				}
 			}

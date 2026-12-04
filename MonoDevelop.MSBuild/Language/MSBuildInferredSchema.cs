@@ -54,7 +54,8 @@ namespace MonoDevelop.MSBuild.Language
 			ItemInfo _ => Items.ContainsKey (info.Name),
 			TaskInfo _ => Tasks.ContainsKey (info.Name),
 			TargetInfo _ => Targets.ContainsKey (info.Name),
-			MetadataInfo m => MetadataUsage.ContainsKey((m.Item?.Name, m.Name)),
+			// well-known metadata such as FullPath does not belong to an item
+			MetadataInfo m => m.Item is not null && MetadataUsage.ContainsKey((m.Item.Name, m.Name)),
 			_ => false
 		};
 
@@ -483,7 +484,8 @@ namespace MonoDevelop.MSBuild.Language
 					break;
 				case ExpressionMetadata meta:
 					var itemName = meta.GetItemName ();
-					if (itemName != null) {
+					// the metadata name is null if it has not been typed yet
+					if (itemName != null && !string.IsNullOrEmpty (meta.MetadataName)) {
 						CollectMetadata (itemName, meta.MetadataName, ReferenceUsage.Read);
 					}
 					break;

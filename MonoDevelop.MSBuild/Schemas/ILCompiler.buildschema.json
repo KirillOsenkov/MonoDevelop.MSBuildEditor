@@ -52,6 +52,10 @@
       "type": "bool",
       "defaultValue": "false"
     },
+    "IlcOptimizationPreference": {
+      "description": "The former name of `OptimizationPreference`",
+      "type": [ "Size", "Speed" ]
+    },
     "OptimizationPreference": {
       "description": "When using Native AOT, specifies a general optimization goal for compilation instead of the blended default approach.",
       "helpUrl": "https://learn.microsoft.com/dotnet/core/deploying/native-aot/optimizing#optimize-for-size-or-speed",

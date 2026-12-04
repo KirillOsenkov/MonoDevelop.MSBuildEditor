@@ -14,6 +14,7 @@ using Microsoft.VisualStudio.Text.Editor;
 using Microsoft.VisualStudio.Text.PatternMatching;
 using Microsoft.VisualStudio.Utilities;
 
+using MonoDevelop.MSBuild.Language;
 using MonoDevelop.Xml.Editor.Completion;
 using MonoDevelop.Xml.Editor.Logging;
 using MonoDevelop.Xml.Logging;
@@ -75,6 +76,16 @@ namespace MonoDevelop.MSBuild.Editor.Completion
 			}
 
 			return base.UpdateCompletionList (session, data, token);
+		}
+
+		/// <summary>
+		/// Prefer symbols from the schemas over names that were only seen in imported files, and among the former
+		/// short names over long ones, e.g. Nullable over NullabilityInfoContextSupport for "Null"
+		/// </summary>
+		protected override int GetSelectionOrder (CompletionItem item)
+		{
+			bool isInferred = item.Properties.TryGetProperty (typeof (ISymbol), out ISymbol symbol) && symbol is IInferredSymbol;
+			return isInferred ? 1000 : item.FilterText.Length;
 		}
 	}
 }

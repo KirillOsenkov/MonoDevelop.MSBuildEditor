@@ -93,8 +93,10 @@ namespace MonoDevelop.MSBuild.Language
 				return import;
 			}
 
+			int collectedValueCount = PropertyCollector.CollectedValueCount;
 			import.Document = new MSBuildDocument (filename, false);
 			import.Document.Build (doc, this);
+			import.Document.CollectedPropertyValues = PropertyCollector.GetCollectedValues (collectedValueCount);
 			try {
 				import.Document.Schema = SchemaProvider.GetSchema (filename, import.Sdk, Logger);
 			} catch (Exception ex) {
@@ -109,6 +111,10 @@ namespace MonoDevelop.MSBuild.Language
 			var oldDoc = PreviousRootDocument;
 			if (oldDoc != null && oldDoc.resolvedImportsMap.TryGetValue (resolvedFilename ?? importExpr, out Import? oldImport) && oldImport.TimeStampUtc == mtimeUtc && oldImport.IsImplicitImport == isImplicitImport) {
 				//TODO: check mtimes of descendent imports too
+				// the values may be used in the paths of other imports
+				if (oldImport.Document?.CollectedPropertyValues is { } collectedPropertyValues) {
+					PropertyCollector.AddCollectedValues (collectedPropertyValues);
+				}
 				return oldImport;
 			}
 			//TODO: guard against cyclic imports

@@ -457,6 +457,128 @@ namespace MonoDevelop.MSBuild.Tests.Editor.Completion
 			result.AssertContains ("foo.txt");
 		}
 
+		[TestCase ("f$")]
+		[TestCase ("foo$")]
+		[TestCase ("foo.t$")]
+		public async Task PathCompletionInvoked (string path)
+		{
+			var testDirectory = TestMSBuildFileSystem.Instance.AddTestDirectory ();
+			testDirectory.AddFiles ("foo.txt", "bar.cs");
+
+			var result = await this.GetCompletionContext (
+				$"<Project><PropertyGroup><FooPath>{path}</FooPath>",
+				CompletionTriggerReason.Invoke,
+				filename: testDirectory.Combine ("PathCompletion.csproj"));
+
+			result.AssertContains ("foo.txt");
+		}
+
+		[TestCase ("%(Foo.|)")]
+		[TestCase ("@(Foo->'%(|)')")]
+		[TestCase ("@(Foo->'%(My|)')")]
+		[TestCase ("@(Foo->'%(Filename).%(My|)')")]
+		public async Task MetadataOfItemCompletion (string expression)
+		{
+			var result = await this.GetCompletionContext (
+				$"<Project><ItemGroup><Foo Include='a' MyMetadata='b' /></ItemGroup><Target Name='A'><Message Text=\"{expression}\" /></Target></Project>",
+				CompletionTriggerReason.Invoke, caretMarker: '|');
+
+			result.AssertContains ("MyMetadata");
+			result.AssertContains ("Filename");
+		}
+
+		[TestCase ("<None Update='a' | CopyToOutputDirectory='Never' />")]
+		[TestCase ("<None Update='a' C| CopyToOutputDirectory='Never' />")]
+		[TestCase ("<None | Update='a' CopyToOutputDirectory='Never' />")]
+		public async Task ExistingAttributeAfterCaretIsNotOffered (string element)
+		{
+			var result = await this.GetCompletionContext (
+				$"<Project><ItemGroup>{element}</ItemGroup></Project>",
+				CompletionTriggerReason.Invoke, caretMarker: '|');
+
+			result.AssertContains ("Condition");
+			result.AssertDoesNotContain ("Update");
+			result.AssertDoesNotContain ("CopyToOutputDirectory");
+		}
+
+		[Test]
+		public async Task AttributeAtCaretIsOffered ()
+		{
+			var result = await this.GetCompletionContext (
+				"<Project><ItemGroup><None Upd|ate='a' /></ItemGroup></Project>",
+				CompletionTriggerReason.Invoke, caretMarker: '|');
+
+			result.AssertContains ("Update");
+		}
+
+		[TestCase ("lib\\|")]
+		[TestCase ("lib/|")]
+		[TestCase ("lib\\he|")]
+		[TestCase ("lib/he|")]
+		[TestCase ("foo.txt;lib/he|")]
+		[TestCase (".\\lib\\he|")]
+		[TestCase ("$(MSBuildThisFileDirectory)lib\\he|")]
+		public async Task PathSegmentCompletionInvoked (string path)
+		{
+			var testDirectory = TestMSBuildFileSystem.Instance.AddTestDirectory ();
+			testDirectory.AddFiles ("foo.txt");
+			testDirectory.AddDirectory ("lib").AddFiles ("hello.cs", "bye.cs");
+
+			var result = await this.GetCompletionContext (
+				$"<Project><ItemGroup><None Include=\"{path}\" /></ItemGroup></Project>",
+				CompletionTriggerReason.Invoke, caretMarker: '|',
+				filename: testDirectory.Combine ("PathSegmentCompletionInvoked.csproj"));
+
+			result.AssertContains ("hello.cs");
+			result.AssertDoesNotContain ("foo.txt");
+		}
+
+		[TestCase ("$(MSBuildThisFileDirectory)|")]
+		[TestCase ("$(MSBuildThisFileDirectory)fo|")]
+		public async Task PathCompletionAfterProperty (string path)
+		{
+			var testDirectory = TestMSBuildFileSystem.Instance.AddTestDirectory ();
+			testDirectory.AddFiles ("foo.txt");
+
+			var result = await this.GetCompletionContext (
+				$"<Project><Import Project=\"{path}\" /></Project>",
+				CompletionTriggerReason.Invoke, caretMarker: '|',
+				filename: testDirectory.Combine ("PathCompletionAfterProperty.csproj"));
+
+			result.AssertContains ("foo.txt");
+		}
+
+		[Test]
+		public async Task PathCompletionAfterPropertyOfProject ()
+		{
+			var testDirectory = TestMSBuildFileSystem.Instance.AddTestDirectory ();
+			testDirectory.AddDirectory ("lib").AddFiles ("foo.targets");
+
+			var result = await this.GetCompletionContext (
+				"<Project><PropertyGroup><LibDir>lib</LibDir></PropertyGroup><Import Project='$(LibDir)/fo|o.targets' /></Project>",
+				CompletionTriggerReason.Invoke, caretMarker: '|',
+				filename: testDirectory.Combine ("PathCompletionAfterPropertyOfProject.csproj"));
+
+			result.AssertContains ("foo.targets");
+		}
+
+		[TestCase ("Exists('|')")]
+		[TestCase ("Exists('fo|')")]
+		[TestCase ("!Exists('$(MSBuildThisFileDirectory)fo|')")]
+		[TestCase ("'$(Foo)' == '' And Exists('.\\fo|')")]
+		public async Task PathCompletionInExists (string condition)
+		{
+			var testDirectory = TestMSBuildFileSystem.Instance.AddTestDirectory ();
+			testDirectory.AddFiles ("foo.txt");
+
+			var result = await this.GetCompletionContext (
+				$"<Project><Import Project=\"foo.txt\" Condition=\"{condition}\" /></Project>",
+				CompletionTriggerReason.Invoke, caretMarker: '|',
+				filename: testDirectory.Combine ("PathCompletionInExists.csproj"));
+
+			result.AssertContains ("foo.txt");
+		}
+
 		[Test]
 		public async Task PathCompletionDirectory ()
 		{

@@ -1,6 +1,8 @@
 // Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System;
+using System.Collections.Generic;
 using System.ComponentModel.Composition;
 using System.Linq;
 using System.Text;
@@ -56,6 +58,9 @@ namespace MonoDevelop.MSBuild.Editor.Refactorings
 
 			bool foundAny = false;
 
+			// metadata may be assigned more than once, but attribute names must be unique
+			var attributeNames = new HashSet<string> (item.Attributes.Where (a => a.IsNamed).Select (a => a.Name.FullName), StringComparer.OrdinalIgnoreCase);
+
 			// we can only transform the item if its only children are metadata elements without attributes
 			foreach (var node in item.Nodes) {
 				if (node is not XElement meta || meta.Attributes.First is not null || !meta.IsNamed || meta.Name.HasPrefix) {
@@ -69,6 +74,10 @@ namespace MonoDevelop.MSBuild.Editor.Refactorings
 
 				//we also cannot transform if it would conflict with reserved attributes
 				if (MSBuildElementSyntax.Item.GetAttribute (meta.Name.Name) is MSBuildAttributeSyntax att && !att.IsAbstract) {
+					return false;
+				}
+
+				if (!attributeNames.Add (meta.Name.FullName)) {
 					return false;
 				}
 				foundAny = true;
@@ -92,12 +101,7 @@ namespace MonoDevelop.MSBuild.Editor.Refactorings
 					sb.Append (meta.Name);
 					sb.Append ("=\"");
 					var val = (meta.FirstChild as XText)?.Text ?? "";
-					if (val.IndexOf ('\'') < 0) {
-						val = val.Replace ("\"", "'");
-					} else {
-						val = val.Replace ("\"", "&quot;");
-					}
-					sb.Append (val);
+					sb.Append (val.Replace ("\"", "&quot;"));
 					sb.Append ("\"");
 				}
 

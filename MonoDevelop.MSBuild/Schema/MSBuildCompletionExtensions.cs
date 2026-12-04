@@ -230,7 +230,10 @@ namespace MonoDevelop.MSBuild.Schema
 				return knownValues;
 			}
 
-			var fileCompletions = fileSystem.GetFilenameCompletions (kind, doc, triggerExpression, 0, logger, rr);
+			// in a value without a separator, all of the text is the path segment being completed
+			var pathExpression = triggerExpression is ListExpression list ? list.Nodes[list.Nodes.Count - 1] : triggerExpression;
+
+			var fileCompletions = fileSystem.GetFilenameCompletions (kind, doc, triggerExpression, pathExpression?.Length ?? 0, logger, rr);
 			if (fileCompletions != null) {
 				return fileCompletions;
 			}
@@ -247,6 +250,7 @@ namespace MonoDevelop.MSBuild.Schema
 			switch (kind) {
 			case MSBuildValueKind.File:
 			case MSBuildValueKind.ProjectFile:
+			case MSBuildValueKind.TaskAssemblyFile:
 				includeFiles = true;
 				break;
 			case MSBuildValueKind.FileOrFolder:
@@ -286,11 +290,72 @@ namespace MonoDevelop.MSBuild.Schema
 				}
 			}
 
-			var basePaths = EvaluateExpressionAsPaths (triggerExpression, doc, triggerLength + 1, baseDir).ToList ();
+			var basePaths = EvaluateParentDirectories (triggerExpression, doc, triggerLength, baseDir ?? Path.GetDirectoryName (doc.Filename)).ToList ();
 			return basePaths.Count == 0 ? null : fileSystem.GetPathCompletions (basePaths, includeFiles, logger);
 		}
 
-		public static IEnumerable<string> EvaluateExpressionAsPaths (ExpressionNode expression, MSBuildRootDocument doc, int skipEndChars = 0, string baseDir = null)
+		/// <summary>
+		/// Gets the directories that may contain the last segment of a path that is being completed
+		/// </summary>
+		static IEnumerable<string> EvaluateParentDirectories (ExpressionNode expression, MSBuildRootDocument doc, int lastSegmentLength, string baseDir)
+		{
+			if (expression is ListExpression list) {
+				expression = list.Nodes[list.Nodes.Count - 1];
+			}
+
+			IEnumerable<string> paths;
+			switch (expression) {
+			case ExpressionText text:
+				paths = [ text.GetUnescapedValue (true, out _, out _) ];
+				break;
+			case ExpressionProperty { IsSimpleProperty: true }:
+			case ConcatExpression concat when concat.Nodes.All (n => n is ExpressionText || n is ExpressionProperty { IsSimpleProperty: true }):
+				// if the last segment includes a part of the value of a property, then it is not possible to tell which items would match it
+				paths = doc.CollectedValuesEvaluationContext.EvaluateWithPermutation (expression)
+					.Where (p => p is not null && p.Length - p.LastIndexOfAny (directorySeparators) - 1 == lastSegmentLength)
+					.Select (p => p.TrimStart ());
+				break;
+			case null:
+			case ExpressionError { Kind: ExpressionErrorKind.EmptyListEntry }:
+				paths = [ "" ];
+				break;
+			default:
+				yield break;
+			}
+
+			foreach (var path in paths) {
+				// keep the separator, as the directory may be the root of a drive
+				var directory = path.Substring (0, path.LastIndexOfAny (directorySeparators) + 1);
+				if (directory.Length == 0) {
+					yield return baseDir;
+				} else if (IsPossibleDirectory (directory) && MSBuildEscaping.FromMSBuildPath (directory, baseDir, out var fullPath)) {
+					yield return TrimEndSeparators (fullPath);
+				}
+			}
+
+			// rejects paths that don't identify a directory, some of which can't be converted to a full path: globs, URLs, and network paths without a share
+			static bool IsPossibleDirectory (string path)
+				=> path.IndexOfAny (Path.GetInvalidPathChars ()) < 0
+				&& path.IndexOfAny (globChars) < 0
+				&& path.LastIndexOf (':') is -1 or 1
+				&& (path.Length < 2 || Array.IndexOf (directorySeparators, path[0]) < 0 || Array.IndexOf (directorySeparators, path[1]) < 0
+					|| path.Split (directorySeparators, StringSplitOptions.RemoveEmptyEntries).Length > 1);
+
+			static string TrimEndSeparators (string directory)
+			{
+				int length = directory.Length;
+				while (length > 1 && Array.IndexOf (directorySeparators, directory[length - 1]) > -1 && directory[length - 2] != ':') {
+					length--;
+				}
+				return directory.Substring (0, length);
+			}
+		}
+
+		static readonly char[] directorySeparators = { '\\', '/' };
+
+		static readonly char[] globChars = { '*', '?' };
+
+		public static IEnumerable<string> EvaluateExpressionAsPaths (ExpressionNode expression, MSBuildRootDocument doc, string baseDir = null)
 		{
 			baseDir = baseDir ?? Path.GetDirectoryName (doc.Filename);
 
@@ -308,7 +373,7 @@ namespace MonoDevelop.MSBuild.Schema
 					yield return baseDir;
 					yield break;
 				}
-				var path = TrimEndChars (lit.GetUnescapedValue (false, out _, out _));
+				var path = lit.GetUnescapedValue (false, out _, out _);
 				if (string.IsNullOrEmpty (path)) {
 					yield return baseDir;
 					yield break;
@@ -324,11 +389,9 @@ namespace MonoDevelop.MSBuild.Schema
 				yield break;
 			}
 
-			foreach (var variant in doc.FileEvaluationContext.EvaluatePathWithPermutation (expr, baseDir)) {
+			foreach (var variant in doc.CollectedValuesEvaluationContext.EvaluatePathWithPermutation (expr, baseDir)) {
 				yield return variant;
 			}
-
-			string TrimEndChars (string s) => s.Substring (0, Math.Min (s.Length, s.Length - skipEndChars));
 		}
 
 		static IReadOnlyList<FileOrFolderInfo> GetPathCompletions (this IMSBuildFileSystem fileSystem, List<string> completionBasePaths, bool includeFiles, ILogger logger)
@@ -338,11 +401,14 @@ namespace MonoDevelop.MSBuild.Schema
 			// a property in the path may have several values, so there may be several base paths
 			var names = new HashSet<string> (StringComparer.OrdinalIgnoreCase);
 
+			bool foundDirectory = false;
+
 			foreach (var basePath in completionBasePaths) {
 				try {
 					if (!fileSystem.DirectoryExists (basePath)) {
 						continue;
 					}
+					foundDirectory = true;
 					foreach (var e in fileSystem.GetDirectories (basePath)) {
 						var name = Path.GetFileName (e);
 						if (names.Add (name)) {
@@ -361,6 +427,10 @@ namespace MonoDevelop.MSBuild.Schema
 				} catch (Exception ex) {
 					LogFailedToEnumeratePaths (logger, basePath, ex);
 				}
+			}
+
+			if (!foundDirectory) {
+				return null;
 			}
 
 			infos.Add (new FileOrFolderInfo ("..", true, "The parent directory"));

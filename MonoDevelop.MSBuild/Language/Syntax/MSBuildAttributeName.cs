@@ -31,6 +31,8 @@ public static class MSBuildAttributeName
 	public const string KeepMetadata = "KeepMetadata";
 	public const string Label = "Label";
 	public const string MinimumVersion = "MinimumVersion";
+	public const string MSBuildArchitecture = "MSBuildArchitecture";
+	public const string MSBuildRuntime = "MSBuildRuntime";
 	public const string Name = "Name";
 	public const string Output = "Output";
 	public const string Outputs = "Outputs";

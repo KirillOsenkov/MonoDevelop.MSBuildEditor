@@ -199,6 +199,22 @@ namespace MonoDevelop.MSBuild.Tests
 			);
 		}
 
+		[TestCase ("Category")]
+		[TestCase ("Culture")]
+		public void FindMetadataReferencesInList (string name)
+		{
+			var doc = "<Project><ItemGroup><Foo Include='a' Category='b' Culture='c' /></ItemGroup>"
+				+ "<Target Name='A'><ItemGroup><Bar Include='@(Foo)' KeepMetadata='Category;Culture' /></ItemGroup></Target></Project>";
+
+			var refs = FindReferences (doc, MSBuildReferenceKind.Metadata, ("Foo", name));
+
+			AssertLocations (
+				doc, name, refs,
+				(doc.IndexOf (name), name.Length, ReferenceUsage.Write),
+				(doc.LastIndexOf (name), name.Length, ReferenceUsage.Read)
+			);
+		}
+
 		[Test]
 		public void FindKnownValueReferences()
 		{

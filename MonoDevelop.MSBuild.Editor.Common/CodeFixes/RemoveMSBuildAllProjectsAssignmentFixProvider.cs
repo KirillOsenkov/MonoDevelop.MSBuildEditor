@@ -32,7 +32,7 @@ namespace MonoDevelop.MSBuild.Editor.CodeFixes
 
 		class RemoveMSBuildAllProjectsAssignmentAction(XElement element, MSBuildCodeActionContext context, MSBuildDiagnostic fixesDiagnostic) : MSBuildDocumentEditBuilderCodeAction(context)
 		{
-			public override string Title => $"Remove redundant assignment of 'MSBuildAllProjectsAssignment'";
+			public override string Title => "Remove redundant assignment of 'MSBuildAllProjects'";
 
 			public override IReadOnlyList<MSBuildDiagnostic> FixesDiagnostics => [ fixesDiagnostic ];
 

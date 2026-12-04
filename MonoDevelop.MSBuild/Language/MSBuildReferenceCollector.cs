@@ -311,7 +311,6 @@ namespace MonoDevelop.MSBuild.Language
 						foreach (var c in list.Nodes) {
 							if (c is ExpressionText l) {
 								CheckMatch (l);
-								break;
 							}
 						}
 						break;

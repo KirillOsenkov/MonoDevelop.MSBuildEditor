@@ -141,43 +141,74 @@
         "all"
       ]
     },
+    "SuppressTfmSupportBuildWarnings": {
+      "description": "Suppresses the warnings of NuGet packages that do not support the target framework of the project",
+      "type": "bool",
+      "defaultValue": "false"
+    },
+    "UseMicrosoftTestingPlatformRunner": {
+      "description": "Whether an xUnit.net test project uses Microsoft.Testing.Platform when it is run",
+      "type": "bool"
+    },
+    "DockerDefaultTargetOS": {
+      "description": "The operating system of the containers that the project is built for by default",
+      "type": [ "Linux", "Windows" ]
+    },
     "AnalysisLevel": {
       "description": "Customizes the set of rules that are enabled by default.",
       "type": [
         "none",
         "latest",
+        "latest-none",
+        "latest-default",
         "latest-minimum",
         "latest-recommended",
         "latest-all",
         "preview",
+        "preview-none",
+        "preview-default",
         "preview-minimum",
         "preview-recommended",
         "preview-all",
         "5.0",
+        "5.0-none",
+        "5.0-default",
         "5.0-minimum",
         "5.0-recommended",
         "5.0-all",
         "6.0",
+        "6.0-none",
+        "6.0-default",
         "6.0-minimum",
         "6.0-recommended",
         "6.0-all",
         "7.0",
+        "7.0-none",
+        "7.0-default",
         "7.0-minimum",
         "7.0-recommended",
         "7.0-all",
         "8.0",
+        "8.0-none",
+        "8.0-default",
         "8.0-minimum",
         "8.0-recommended",
         "8.0-all",
         "9.0",
+        "9.0-none",
+        "9.0-default",
         "9.0-minimum",
         "9.0-recommended",
         "9.0-all",
         "10.0",
+        "10.0-none",
+        "10.0-default",
         "10.0-minimum",
         "10.0-recommended",
         "10.0-all",
         "11.0",
+        "11.0-none",
+        "11.0-default",
         "11.0-minimum",
         "11.0-recommended",
         "11.0-all",
@@ -214,6 +245,10 @@
       "description": "Indicates whether the project should use the `artifacts` output directory for intermediate and output files.",
       "type": "bool",
       "defaultValue": "false"
+    },
+    "ArtifactsPath": {
+      "description": "The root directory for build outputs when the artifacts output layout is used. Setting it in `Directory.Build.props` enables the layout. Defaults to the `artifacts` directory next to that file.",
+      "type": "folder"
     },
     // TODO: path component type
     "ArtifactsProjectName": {

@@ -172,7 +172,7 @@ namespace MonoDevelop.MSBuild.Language
 			TaskDefinedButUnresolved_Id,
 			"Task definition not resolved",
 			"The task `{0}` is declared but its definition could not be resolved",
-			MSBuildDiagnosticSeverity.Error
+			MSBuildDiagnosticSeverity.Warning
 		);
 
 		public const string TaskNotDefined_Id = nameof (TaskNotDefined);
@@ -595,14 +595,14 @@ namespace MonoDevelop.MSBuild.Language
 		public const string ItemAttributeNotValidInTarget_Id = nameof(ItemAttributeNotValidInTarget);
 		public static readonly MSBuildDiagnosticDescriptor ItemAttributeNotValidInTarget = new (
 			ItemAttributeNotValidInTarget_Id,
-			"{0} not valid in targets",
+			"Item attribute not valid in targets",
 			"The item attribute `{0}` is not valid in a target",
 			MSBuildDiagnosticSeverity.Error);
 
 		public const string ItemAttributeOnlyValidInTarget_Id = nameof(ItemAttributeOnlyValidInTarget);
 		public static readonly MSBuildDiagnosticDescriptor ItemAttributeOnlyValidInTarget = new (
 			ItemAttributeOnlyValidInTarget_Id,
-			"{0} not valid outside targets",
+			"Item attribute not valid outside targets",
 			"The item attribute `{0}` is not valid outside targets",
 			MSBuildDiagnosticSeverity.Error);
 

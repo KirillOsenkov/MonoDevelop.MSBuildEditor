@@ -21,6 +21,15 @@ namespace MonoDevelop.MSBuild.Tests
 			Assert.IsTrue (result.Items.Any ());
 		}
 
+		[TestCase ("%(Foo.File|name)")]
+		[TestCase ("@(Foo->'%(File|name)')")]
+		public async Task WellKnownMetadata (string expression)
+		{
+			var result = await this.GetQuickInfoItems ($"<Project><Target Name='A'><Message Text=\"{expression}\" /></Target></Project>", caretMarker: '|');
+			Assert.NotNull (result);
+			Assert.IsTrue (result.Items.Any ());
+		}
+
 		[Test]
 		public async Task TestClosingTag ()
 		{

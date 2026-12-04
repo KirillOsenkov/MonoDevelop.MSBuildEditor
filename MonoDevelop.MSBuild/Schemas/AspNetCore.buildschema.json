@@ -36,6 +36,14 @@
       "type": "bool",
       "helpUrl": "https://learn.microsoft.com/aspnet/core/blazor/host-and-deploy/webassembly#trim-net-il-after-ahead-of-time-aot-compilation"
     },
+    "OpenApiGenerateDocuments": {
+      "description": "Whether to generate the OpenAPI documents of the app during the build. Requires a reference to `Microsoft.Extensions.ApiDescription.Server`.",
+      "type": "bool"
+    },
+    "OpenApiDocumentsDirectory": {
+      "description": "The directory for the OpenAPI documents that are generated during the build",
+      "type": "folder"
+    },
     "IsTransformWebConfigDisabled": {
       "description": "Whether to prevent the SDK from transforming the `web.config` file",
       "type": "bool",

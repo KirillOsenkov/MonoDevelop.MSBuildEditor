@@ -96,9 +96,11 @@ class TestDirectoryInfo
 		foreach (string segment in path.Split (separators)) {
 			if (segment.Length == 0 || (isFirst && segment[segment.Length - 1] == ':')) {
 				currentDir = RootDir;
-			} else if (!currentDir.Directories.TryGetValue (segment, out var nextDir)) {
-				nextDir = new TestDirectoryInfo (segment, currentDir);
-				currentDir.Directories.Add (nextDir.name!, nextDir);
+			} else {
+				if (!currentDir.Directories.TryGetValue (segment, out var nextDir)) {
+					nextDir = new TestDirectoryInfo (segment, currentDir);
+					currentDir.Directories.Add (nextDir.name!, nextDir);
+				}
 				currentDir = nextDir;
 			}
 			isFirst = false;

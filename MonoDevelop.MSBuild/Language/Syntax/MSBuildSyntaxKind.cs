@@ -126,11 +126,11 @@ namespace MonoDevelop.MSBuild.Language.Syntax
 		Output_ItemName      = Output + (4 << 16),
 		Output_PropertyName  = Output + (5 << 16),
 
-		Task_Condition       = Output | ConditionAttribute,
-		Task_Parameter       = Output + (3 << 16),
-		Task_ContinueOnError = Output + (4 << 16),
-		Task_Architecture    = Output + (5 << 16),
-		Task_Runtime         = Output + (6 << 16),
+		Task_Condition       = Task | ConditionAttribute,
+		Task_Parameter       = Task + (3 << 16),
+		Task_ContinueOnError = Task + (4 << 16),
+		Task_Architecture    = Task + (5 << 16),
+		Task_Runtime         = Task + (6 << 16),
 
 		Metadata_Condition = Metadata | ConditionAttribute,
 	}

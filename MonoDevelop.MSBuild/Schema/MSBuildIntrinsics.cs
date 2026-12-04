@@ -109,7 +109,7 @@ namespace MonoDevelop.MSBuild.Schema
 					new TaskParameterInfo ("RunEachTargetSeparately", HelpDescriptions.Task_CallTarget_RunEachTargetSeparately, false, false, MSBuildValueKind.Bool),
 					new TaskParameterInfo ("TargetOutputs", HelpDescriptions.Task_CallTarget_TargetOutputs, false, true, MSBuildValueKind.UnknownItem.AsList ()),
 					new TaskParameterInfo ("Targets", HelpDescriptions.Task_CallTarget_Targets, true, false, MSBuildValueKind.TargetName.AsList ()),
-					new TaskParameterInfo ("UseResultsCache", HelpDescriptions.Task_CallTarget_UseResultCache, true, false, MSBuildValueKind.Bool)
+					new TaskParameterInfo ("UseResultsCache", HelpDescriptions.Task_CallTarget_UseResultCache, false, false, MSBuildValueKind.Bool)
 				],
 				HelpUrls.Task_CallTarget,
 				HelpUrls.Task_CallTarget_Parameters
@@ -132,7 +132,8 @@ namespace MonoDevelop.MSBuild.Schema
 					new TaskParameterInfo ("Targets", HelpDescriptions.Task_MSBuild_Targets, false, false, MSBuildValueKind.TargetName.AsList ()),
 					new TaskParameterInfo ("ToolsVersion", HelpDescriptions.Task_MSBuild_ToolsVersion, false, false, MSBuildValueKind.ToolsVersion),
 					new TaskParameterInfo ("UnloadProjectsOnCompletion", HelpDescriptions.Task_MSBuild_UnloadProjectsOnCompletion, false, false, MSBuildValueKind.Bool),
-					new TaskParameterInfo ("UseResultsCache", HelpDescriptions.Task_MSBuild_UseResultsCache, true, false, MSBuildValueKind.Bool)
+					new TaskParameterInfo ("UseResultsCache", HelpDescriptions.Task_MSBuild_UseResultsCache, false, false, MSBuildValueKind.Bool),
+					new TaskParameterInfo ("SkipNonexistentTargets", "Whether to skip targets that do not exist in the projects", false, false, MSBuildValueKind.Bool)
 				],
 				HelpUrls.Task_MSBuild,
 				HelpUrls.Task_MSBuild_Parameters

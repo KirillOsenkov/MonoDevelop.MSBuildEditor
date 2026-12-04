@@ -97,6 +97,7 @@
           "type": { "$ref": "#/types/nuGetWarningCode" },
           "helpUrl": "https://learn.microsoft.com/nuget/consume-packages/package-references-in-project-files#suppressing-nuget-warnings"
         },
+        "Aliases": "Comma separated list of extern aliases for the assemblies in the package",
         "GeneratePathProperty": {
           "description": "If enabled, causes an MSBuild property with the path to the root of the `PackageReference` to be created",
           "type": "bool",
@@ -394,7 +395,15 @@
       "helpUrl": "https://learn.microsoft.com/dotnet/csharp/language-reference/compiler-options/language#allowunsafeblocks"
     },
     "AppConfigForCompiler": "",
-    "ApplicationIcon": "",
+    "ApplicationIcon": {
+      "description": "Icon file that is embedded into the compiled assembly",
+      "type": "file",
+      "helpUrl": "https://learn.microsoft.com/dotnet/csharp/language-reference/compiler-options/resources#win32icon"
+    },
+    "ApplicationManifest": {
+      "description": "A custom Win32 application manifest for the compiled assembly. Sets the default value of `Win32Manifest`.",
+      "type": "file"
+    },
     "ApplicationRevision": "",
     "ApplicationVersion": {
       "type": "version"
@@ -515,7 +524,7 @@
     },
     "DocumentationFile": {
       "description": "Filename for the xml documentation file",
-      "type": "string",
+      "type": "file",
       "helpUrl": "https://learn.microsoft.com/dotnet/csharp/language-reference/compiler-options/output#documentationfile"
     },
     "EnableASPDebugging": "",
@@ -825,9 +834,8 @@
     },
     "VSTO_TrustAssembliesLocation": "",
     "WarningLevel": {
-      "description": "What level of warnings the compiler should emit, between 0 and 4 inclusive",
+      "description": "What level of warnings the compiler should emit. Levels from 0 to 4 select the original warnings, and higher levels add the warning waves of later C# versions. Defaults to 4 for .NET Framework, and to the major version of the target framework for .NET.",
       "type": "int",
-      "defaultValue": "4",
       "helpUrl": "https://learn.microsoft.com/dotnet/csharp/language-reference/compiler-options/errors-warnings#warninglevel"
     },
     "WarningsAsErrors": {
@@ -855,7 +863,7 @@
     },
     "NoWin32Manifest": {
       "description": "Configure the compiler not to embed a default Win32 manifest in the compiled assembly",
-      "type": "file",
+      "type": "bool",
       "helpUrl": "https://learn.microsoft.com/dotnet/csharp/language-reference/compiler-options/resources#nowin32manifest"
     },
     "Win32Icon": {
@@ -1056,6 +1064,7 @@
     },
     {
       "$appliesTo": [ "Compile", "EmbeddedResource", "Content", "Page", "Resource", "ApplicationDefinition", "None" ],
+      "TargetPath": "Path of the file relative to the output directory. Defaults to the project-relative path of the file.",
       "CopyToOutputDirectory": {
         "description": "Whether to copy the file to the output directory",
         "type": { "values": {
@@ -1160,7 +1169,7 @@
   },
   "targets": {
     "Build": "Builds the project",
-    "Cleans": "Deletes the project's intermediate and final outputs",
+    "Clean": "Deletes the project's intermediate and final outputs",
     "Rebuild": "Cleans and then rebuilds the project",
     "Restore": "Restores NuGet packages required to build the project",
     "Publish": "Prepares the project's outputs for distribution and copies them to the publish folder",

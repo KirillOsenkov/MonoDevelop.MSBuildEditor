@@ -1,12 +1,16 @@
 // Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System;
+using System.IO;
 using System.Linq;
 
+using MonoDevelop.MSBuild.Analyzers;
 using MonoDevelop.MSBuild.Evaluation;
 using MonoDevelop.MSBuild.Language;
 using MonoDevelop.MSBuild.Language.Expressions;
 using MonoDevelop.MSBuild.Schema;
+using MonoDevelop.Xml.Tests;
 
 using NUnit.Framework;
 
@@ -97,6 +101,54 @@ class FalsePositiveTests : MSBuildDocumentTest
 	}
 
 	[Test]
+	public void ImportWithPropertyFromReusedImport ()
+	{
+		var directory = Path.Combine (Path.GetTempPath (), nameof (ImportWithPropertyFromReusedImport) + Guid.NewGuid ().ToString ("N"));
+		Directory.CreateDirectory (directory);
+		try {
+			var props = Path.Combine (directory, "Test.props");
+			var targets = Path.Combine (directory, "Test.targets");
+			File.WriteAllText (props, $"<Project><PropertyGroup><TestDirectory>{directory}</TestDirectory></PropertyGroup></Project>");
+			File.WriteAllText (targets, "<Project />");
+
+			string source = $"<Project><Import Project=\"{props}\" /><Import Project=\"$(TestDirectory)\\Test.targets\" /></Project>";
+			MSBuildRootDocument document = null;
+			for (int i = 0; i < 3; i++) {
+				document = ParseDocumentWithDiagnostics (source + new string (' ', i), includeCoreDiagnostics: true, previousDocument: document);
+				Assert.That (document.Diagnostics.Select (d => d.Descriptor.Id), Is.Empty, $"parse {i}");
+				Assert.That (document.Imports.Select (import => import.Filename), Is.EqualTo (new[] { props, targets }), $"parse {i}");
+			}
+		} finally {
+			Directory.Delete (directory, true);
+		}
+	}
+
+	[Test]
+	public void ImportedPropertyIsUpdatedIfTargetFrameworkChanges ()
+	{
+		var directory = Path.Combine (Path.GetTempPath (), nameof (ImportedPropertyIsUpdatedIfTargetFrameworkChanges) + Guid.NewGuid ().ToString ("N"));
+		Directory.CreateDirectory (directory);
+		try {
+			var props = Path.Combine (directory, "Test.props");
+			File.WriteAllText (props, $"<Project><PropertyGroup><TestTargets>{directory}\\$(TargetFramework).targets</TestTargets></PropertyGroup></Project>");
+			File.WriteAllText (Path.Combine (directory, "net8.0.targets"), "<Project />");
+
+			MSBuildRootDocument Parse (string framework, MSBuildRootDocument previous) => ParseDocumentWithDiagnostics (
+				$"<Project><PropertyGroup><TargetFramework>{framework}</TargetFramework></PropertyGroup><Import Project=\"{props}\" /><Import Project=\"$(TestTargets)\" /></Project>",
+				includeCoreDiagnostics: true, previousDocument: previous);
+
+			var first = Parse ("net8.0", null);
+			Assert.That (first.Diagnostics.Select (d => d.Descriptor.Id), Has.None.EqualTo (CoreDiagnostics.UnresolvedImport_Id));
+			var second = Parse ("net9.0", first);
+			Assert.That (second.Diagnostics.Select (d => d.Descriptor.Id), Has.Some.EqualTo (CoreDiagnostics.UnresolvedImport_Id));
+			var third = Parse ("net8.0", second);
+			Assert.That (third.Diagnostics.Select (d => d.Descriptor.Id), Has.None.EqualTo (CoreDiagnostics.UnresolvedImport_Id));
+		} finally {
+			Directory.Delete (directory, true);
+		}
+	}
+
+	[Test]
 	public void TextBeforePropertyFunctionIsEvaluated ()
 	{
 		var context = new TestEvaluationContext { { "Foo", "one" } };
@@ -111,6 +163,55 @@ class FalsePositiveTests : MSBuildDocumentTest
 		var context = new TestEvaluationContext ();
 		Assert.AreEqual ("foo", context.Evaluate ("$([System.IO.Path]::Combine('$(Undefined)', 'foo'))").EscapedValue);
 		Assert.AreEqual ("", context.Evaluate ("$([MSBuild]::NormalizePath('$(Undefined)'))").EscapedValue);
+	}
+
+	[Test]
+	public void TargetFrameworkListAsFunctionArgument ()
+		=> Assert.AreEqual (
+			".NETCoreApp",
+			new TestEvaluationContext { { "Foo", "net10.0;net472" } }.Evaluate ("$([MSBuild]::GetTargetFrameworkIdentifier('$(Foo)'))").EscapedValue);
+
+	[TestCase ("<Sdk Name=\"Foo\" />")]
+	[TestCase ("<ImportGroup><Import Project=\"a\" /></ImportGroup>")]
+	public void ProjectHasTargets (string element)
+		=> Assert.That (
+			ParseDocumentWithDiagnostics ($"<Project>{element}</Project>", includeCoreDiagnostics: true).Diagnostics.Select (d => d.Descriptor.Id),
+			Has.None.EqualTo (CoreDiagnostics.NoTargets_Id));
+
+	[TestCase ("")]
+	[TestCase ("<ImportGroup Label=\"ExtensionTargets\" />")]
+	public void ProjectHasNoTargets (string element)
+		=> Assert.That (
+			ParseDocumentWithDiagnostics ($"<Project>{element}</Project>", includeCoreDiagnostics: true).Diagnostics.Select (d => d.Descriptor.Id),
+			Has.Some.EqualTo (CoreDiagnostics.NoTargets_Id));
+
+	[Test]
+	public void SingleRuntimeIdentifierInList ()
+		=> Assert.That (
+			ParseDocumentWithDiagnostics (
+				"<Project><PropertyGroup><RuntimeIdentifiers>win-x64</RuntimeIdentifiers></PropertyGroup></Project>",
+				[new RuntimeIdentifierOrRuntimeIdentifiersAnalyzer ()]).Diagnostics,
+			Is.Empty);
+
+	// the syntax is resolved with the empty document while typing
+	[Test]
+	public void PathWithPropertyInEmptyDocument ()
+		=> Assert.IsNull (MSBuildNavigation.GetPathFromNode (
+			ExpressionParser.Parse ("$(MSBuildThisFileDirectory)foo.txt"),
+			MSBuildRootDocument.Empty,
+			TestLoggerFactory.CreateTestMethodLogger ().RethrowExceptions ()));
+
+	[Test]
+	public void IncompleteMetadataReference ()
+		=> Assert.That (
+			GetDiagnosticIds ("<Project><Target Name=\"A\"><Message Text=\"%(Compile.)\" /></Target></Project>"),
+			Has.None.EqualTo (CoreDiagnostics.InternalError_Id));
+
+	[Test]
+	public void ContinueOnErrorIsNotAnItem ()
+	{
+		var document = ParseDocument ("<Project><Target Name=\"A\"><Message Text=\"a\" ContinueOnError=\"WarnAndContinue\" /></Target></Project>");
+		Assert.IsFalse (document.InferredSchema.Items.ContainsKey ("WarnAndContinue"));
 	}
 
 	[Test]

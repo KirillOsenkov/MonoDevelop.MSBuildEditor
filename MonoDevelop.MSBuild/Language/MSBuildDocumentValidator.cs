@@ -225,7 +225,9 @@ namespace MonoDevelop.MSBuild.Language
 
 			foreach (var child in element.Nodes) {
 				if (child is XElement projectChild && projectChild.IsNamed && !projectChild.Name.HasPrefix) {
-					if (projectChild.Name.Equals (ElementName.Target, true) || projectChild.Name.Equals (ElementName.Import, true)) {
+					if (projectChild.Name.Equals (ElementName.Target, true) || projectChild.Name.Equals (ElementName.Import, true)
+						|| projectChild.Name.Equals (ElementName.Sdk, true)
+						|| (projectChild.Name.Equals (ElementName.ImportGroup, true) && projectChild.Elements.Any (e => e.Name.Equals (ElementName.Import, true)))) {
 						return;
 					}
 				}
@@ -623,7 +625,7 @@ namespace MonoDevelop.MSBuild.Language
 					break;
 				case ExpressionMetadata meta:
 					var metaItem = meta.GetItemName ();
-					if (string.IsNullOrEmpty (metaItem)) {
+					if (string.IsNullOrEmpty (metaItem) || string.IsNullOrEmpty (meta.MetadataName)) {
 						break;
 					}
 

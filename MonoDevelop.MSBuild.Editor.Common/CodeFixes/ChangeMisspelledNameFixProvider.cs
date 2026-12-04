@@ -62,8 +62,8 @@ namespace MonoDevelop.MSBuild.Editor.CodeFixes
 
 				case CoreDiagnostics.UnreadProperty_Id:
 				case CoreDiagnostics.UnwrittenProperty_Id:
-					// NOTE: don't fix writes with readonly properties
-					bool includeReadOnlyProperties = diag.Descriptor.Id == CoreDiagnostics.UnreadProperty_Id;
+					// NOTE: don't fix writes with readonly properties. an unwritten property is a read.
+					bool includeReadOnlyProperties = diag.Descriptor.Id == CoreDiagnostics.UnwrittenProperty_Id;
 
 					foreach (var prop in MSBuildSpellChecker.FindSimilarProperties (context.Document, name, includeReadOnlyProperties, includePrivateSymbols)) {
 						context.RegisterCodeAction (new FixNameAction (spans, name, prop.Name, context, diag));
@@ -72,8 +72,8 @@ namespace MonoDevelop.MSBuild.Editor.CodeFixes
 
 				case CoreDiagnostics.UnreadMetadata_Id:
 				case CoreDiagnostics.UnwrittenMetadata_Id:
-					// NOTE: don't fix writes with reserved (i.e. readonly) metadata
-					bool includeReservedMetadata = diag.Descriptor.Id == CoreDiagnostics.UnreadMetadata_Id;
+					// NOTE: don't fix writes with reserved (i.e. readonly) metadata. unwritten metadata is a read.
+					bool includeReservedMetadata = diag.Descriptor.Id == CoreDiagnostics.UnwrittenMetadata_Id;
 
 					var itemName = (string)diag.Properties[CoreDiagnosticProperty.MisspelledMetadataItemName];
 					foreach (var metadata in MSBuildSpellChecker.FindSimilarMetadata (context.Document, itemName, name, includeReservedMetadata)) {

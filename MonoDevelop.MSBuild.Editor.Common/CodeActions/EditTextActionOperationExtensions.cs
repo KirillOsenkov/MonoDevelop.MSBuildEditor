@@ -18,10 +18,11 @@ static class EditTextActionOperationExtensions
 
 	public static MSBuildDocumentEditBuilder RemoveElement (this MSBuildDocumentEditBuilder builder, XElement element)
 	{
-		var start = element.FindPreviousNode () switch {
+		var start = element.FindPreviousSibling () switch {
 			XElement e => e.OuterSpan.End,
-			XObject o => o.Span.End,
-			_ => element.Span.Start
+			XNode n => n.Span.End,
+			// the first child follows the start tag of the parent
+			_ => (element.Parent as XElement)?.Span.End ?? element.Span.Start
 		};
 
 		var end = element.ClosingTag?.Span.End ?? element.Span.End;

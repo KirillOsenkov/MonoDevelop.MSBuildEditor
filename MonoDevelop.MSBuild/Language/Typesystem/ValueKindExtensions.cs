@@ -47,6 +47,13 @@ namespace MonoDevelop.MSBuild.Language.Typesystem
 		public static bool IsCustomType (this MSBuildValueKind kind) => kind.WithoutModifiers () == MSBuildValueKind.CustomType;
 
 		/// <summary>
+		/// Whether the type is a path to a file or folder, regardless of modifiers
+		/// </summary>
+		public static bool IsPath (this MSBuildValueKind kind) => kind.WithoutModifiers () is
+			MSBuildValueKind.File or MSBuildValueKind.ProjectFile or MSBuildValueKind.TaskAssemblyFile or MSBuildValueKind.FileOrFolder
+			or MSBuildValueKind.Folder or MSBuildValueKind.FolderWithSlash;
+
+		/// <summary>
 		/// Return the type with a list modifier(s) applied. By default it adds only <see cref="MSBuildValueKind.ListSemicolon"/> but this can be overridden with <paramref name="listKind"/>.
 		/// </summary>
 		/// <param name="listKind">
@@ -88,6 +95,25 @@ namespace MonoDevelop.MSBuild.Language.Typesystem
 					new ("High", "High importance, only displayed for all log verbosity settings", MSBuildValueKind.Importance),
 					new ("Normal", "Normal importance", MSBuildValueKind.Importance),
 					new ("Low", "Low importance, only displayed for highly verbose log settings", MSBuildValueKind.Importance)
+				];
+			case MSBuildValueKind.RuntimeID:
+				return [
+					new ("win-x64", "Windows x64", MSBuildValueKind.RuntimeID),
+					new ("win-x86", "Windows x86", MSBuildValueKind.RuntimeID),
+					new ("win-arm64", "Windows ARM64", MSBuildValueKind.RuntimeID),
+					new ("linux-x64", "Linux x64, most distributions", MSBuildValueKind.RuntimeID),
+					new ("linux-arm64", "Linux ARM64, most distributions", MSBuildValueKind.RuntimeID),
+					new ("linux-arm", "Linux ARM32, most distributions", MSBuildValueKind.RuntimeID),
+					new ("linux-musl-x64", "Linux x64, distributions that use musl such as Alpine", MSBuildValueKind.RuntimeID),
+					new ("linux-musl-arm64", "Linux ARM64, distributions that use musl such as Alpine", MSBuildValueKind.RuntimeID),
+					new ("osx-x64", "macOS x64", MSBuildValueKind.RuntimeID),
+					new ("osx-arm64", "macOS ARM64", MSBuildValueKind.RuntimeID),
+					new ("maccatalyst-x64", "Mac Catalyst x64", MSBuildValueKind.RuntimeID),
+					new ("maccatalyst-arm64", "Mac Catalyst ARM64", MSBuildValueKind.RuntimeID),
+					new ("ios-arm64", "iOS devices", MSBuildValueKind.RuntimeID),
+					new ("android-arm64", "Android ARM64", MSBuildValueKind.RuntimeID),
+					new ("android-x64", "Android x64", MSBuildValueKind.RuntimeID),
+					new ("browser-wasm", "WebAssembly in a browser", MSBuildValueKind.RuntimeID)
 				];
 			case MSBuildValueKind.HostOS:
 				return [
